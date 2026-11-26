@@ -68,6 +68,9 @@ const count = ref(0);
 
 ## 组件通信有什么不同？
 
+- react：单向数据流 + 不可变；
+- vue：双向数据流 + 响应式；
+
 | 方向 | React | Vue |
 | --- | --- | --- |
 | 父 → 子 | props | props |
