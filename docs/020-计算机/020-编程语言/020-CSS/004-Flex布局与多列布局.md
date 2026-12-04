@@ -17,6 +17,8 @@ anki: true
 
 ## 概念索引
 
+![flex 容器: 主轴与交叉轴的起止点, 主尺寸与交叉尺寸](./images/flex-axes.jpg)
+
 - 主轴: item 依次排布的方向;
 - 交叉轴: 与主轴垂直的方向;
 - 容器与项目: 容器由 `display: flex` 建立, 直接子元素即项目;
@@ -120,29 +122,6 @@ body { margin: 0; font: 14px/1.6 sans-serif; }
 .l, .r { flex: 0 0 200px; background: #eef; }
 .c { flex: 1; min-width: 0; background: #efe; }
 ```
-
-## 如何实现自适应布局？
-
-- 断点式: 媒体查询在小屏把 `flex-direction` 改成 `column`;
-- 折行式: `flex-wrap: wrap` 加子项 `min-width`, 空间不足自动换行;
-- 网格式: `repeat(auto-fit, minmax(220px, 1fr))` 一行算出列数;
-- 卡片列表: `flex: 1 1 220px` 让每行填满且不留半格;
-- 字号: 容器变化时用 `clamp()` 限制最小与最大字号;
-
-```html
-<div class="cards"><div>1</div><div>2</div><div>3</div><div>4</div></div>
-```
-
-```css
-.cards { display: flex; flex-wrap: wrap; gap: 12px; }
-.cards > * { flex: 1 1 220px; background: #eef; padding: 12px; }
-@media (max-width: 640px) {
-  .layout { flex-direction: column; }
-  .side { flex: 0 0 auto; }
-}
-```
-
-- 换算思路: 折行阈值 = 子项 `flex-basis` + `gap`, 按这个值设计断点;
 
 ## 多列布局与 flex 有什么区别？
 
