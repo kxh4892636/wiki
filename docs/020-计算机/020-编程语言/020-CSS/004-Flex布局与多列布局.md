@@ -13,7 +13,7 @@ anki: true
 - CSS 实现两列布局
 - CSS 实现三列布局
 - 实现自适应两栏布局
-- 如何实现自适应布局？
+- CSS 多列布局（multi-column）与 flex 有什么区别？
 
 ## 概念索引
 
@@ -23,14 +23,15 @@ anki: true
 - 交叉轴: 与主轴垂直的方向;
 - 容器与项目: 容器由 `display: flex` 建立, 直接子元素即项目;
 - 剩余空间: 主轴长度减去各项基准尺寸;
-- flex-grow 与 flex-shrink: 前者分剩余空间, 后者分摊溢出;
-- flex-basis: 放大收缩前的基准尺寸, 决定 grow 从哪个起点开始分配;
+- flex-grow 与 flex-shrink: 前者按比例分剩余空间, 后者按 `shrink × basis` 加权分摊溢出;
+- flex-basis: 放大收缩前的基准尺寸, 决定 grow/shrink 的计算起点;
+- 多列布局: 用 `column-count` 把同一段连续内容切成报纸式多栏;
 
 ## Flex 布局的原理是什么？
 
 - 一维布局: 只沿主轴排布, 换行后每行独立计算;
 - 两步分配: 先按 basis 定基准, 再放大剩余空间或压缩溢出空间;
-- 剩余空间: 容器主轴长度减去所有 item 的 basis 之和;
+- 剩余与溢出: 正剩余按 `flex-grow` 比例分配, 负溢出按 `flex-shrink × flex-basis` 加权收缩;
 - 对齐分工: `justify-content` 管主轴, `align-items` 管交叉轴;
 - 适用场景: 导航条、表单行、卡片列表、两栏三栏、垂直居中;
 - 规范: 见 [Basic concepts of flexbox](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_flexible_box_layout/Basic_concepts_of_flexbox);

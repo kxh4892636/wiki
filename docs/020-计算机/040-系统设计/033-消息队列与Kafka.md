@@ -61,7 +61,7 @@ flowchart LR
 - 功能: 死信、延迟、回溯、重平衡, 运维盯积压与最老消息年龄;
 - 保护: 有界队列加背压, 队满返回繁忙而不是无限堆积;
 
-## 可靠性靠哪几个开关?
+## Kafka 如何保证消息可靠性?
 
 | 环节 | 配置 | 作用 |
 | --- | --- | --- |
@@ -80,7 +80,7 @@ flowchart LR
 
 - 队列: 交换机与队列都声明 durable;
 - 消息: 发送时设 delivery_mode 为 2, 即持久化;
-- 生产端: 开 publisher confirm, 确认落盘后才算发送成功;
+- 生产端: 开 publisher confirm 确认落盘, 并配 mandatory 或备份交换机防止路由失败静默丢弃;
 - 消费端: 手动 ack, 失败 nack 重回队列或进死信;
 - 复制: 用 quorum queue 基于 Raft 复制, 4.0 起已移除 classic mirrored queue;
 - 顺序: 只到单队列单消费者, 不像 Kafka 能按分区并行且保序;

@@ -15,53 +15,52 @@ anki: true
 
 ## 概念索引
 
-- 数据结构: 对外暴露的 string、list、hash、set、zset 等类型;
-- 编码: 同一类型在不同规模下选用的内部表示;
-- SDS: 带长度头的字节数组, 字符串的底层;
-- listpack: 连续内存的紧凑列表, 小容器的默认编码;
-- quicklist: 多个 listpack 串成的双向链表;
-- intset: 只存整数的有序数组;
-- skiplist: 多层索引的有序链表, 支撑 zset 的排序;
-- RESP: 客户端与服务端之间的线格式;
-- 值序列化: 与 RESP 不同, 值怎么编码由客户端自己决定;
+- 数据结构: 对外暴露的 5 种基础类型与 4 种扩展类型;
+- 底层编码: 同一类型在不同数据规模下选用的内部存储结构;
+- SDS: 带长度头的动态字节数组, 是字符串的底层实现;
+- listpack 与 quicklist: 紧凑连续列表及其串成的双向链表, 替代旧版 ziplist;
+- intset: 只存整数的有序紧凑数组;
+- skiplist 与 dict: 跳表支撑有序范围与排名, 哈希表支撑 O(1) 查分数;
+- RESP 与值序列化: RESP 是线协议, 值的编码格式由客户端自选;
 
 ## Redis 对外有哪几种数据结构？
 
 | 类型 | 语义 | 典型命令 |
 | --- | --- | --- |
-| string | 字节串、整数、位图 | SET、INCR、GETRANGE |
-| list | 双端队列 | LPUSH、LRANGE |
-| hash | 字段到值的映射 | HSET、HGETALL |
-| set | 无序不重复集合 | SADD、SINTER |
-| zset | 带分数的有序集合 | ZADD、ZRANGEBYSCORE |
-| stream | 追加日志, 带消费组 | XADD、XREADGROUP |
+| string | 字节串、整数、位图 | `SET`、`INCR`、`GETRANGE` |
+| list | 双端队列 | `LPUSH`、`LRANGE` |
+| hash | 字段到值的映射 | `HSET`、`HGETALL` |
+| set | 无序不重复集合 | `SADD`、`SINTER` |
+| zset | 带分数的有序集合 | `ZADD`、`ZRANGEBYSCORE` |
+| stream | 追加日志, 带消费组 | `XADD`、`XREADGROUP` |
 
-- bitmap 与 hyperloglog 是 string 上的命令族, 不是新类型;
-- geo 底层是 zset, 用 geohash 编码经纬度作为分数;
-- 统计签到用 bitmap, 近似去重计数用 hyperloglog;
+- 基础与扩展: 五种核心基础类型是 string、list、hash、set、zset, 另加 bitmap、hyperloglog、geo、stream 四种扩展类型;
+- 复用实现: bitmap 与 hyperloglog 是 string 上的命令族, geo 底层复用 zset (用 geohash 编码经纬度当分数);
+- 典型用途: 签到打卡用 bitmap, 近似去重 UV 计数用 hyperloglog, 附近的人用 geo, 消息队列用 stream;
 
 ## 字符串为什么用 SDS？
 
-- C 字符串: 以 \0 结尾, 求长度要遍历, 也不能存 \0;
-- SDS: 头部记录 len 与 alloc, 取长度是 O(1);
-- 二进制安全: 内容可以含 \0, 图片与序列化结果都能存;
-- 预分配: 追加时多留空间, 减少反复 realloc;
-- 头部变长: 按长度选 sdshdr8/16/32/64, 短串用更小的头;
-- 编码: 整数用 int, 不超过 44 字节用 embstr, 更长的用 raw;
+- C 字符串缺陷: 以 `\0` 结尾, 求长度需 O(N) 遍历, 且不能存放包含 `\0` 的二进制数据;
+- SDS 结构: 头部记录已用长度 `len` 与总容量 `alloc`, 取长度 O(1) 且天然二进制安全;
+- 空间预分配: 追加扩容时多留余量, 减少频繁 `realloc` 与内存拷贝;
+- 变长头部: 按串长选用 `sdshdr8/16/32/64`, 短字符串用更小头部省内存;
+- 三种编码: 整数用 `int`; 不超 44 字节用 `embstr` (对象头与 SDS 一次连续分配, 只读, 修改转 `raw`); 更长用 `raw` (分两次分配);
 
 ## 常见类型分别用什么底层编码？
 
 | 类型 | 小规模编码 | 大规模编码 | 7.x 默认阈值 |
 | --- | --- | --- | --- |
 | string | int、embstr | raw | 44 字节 |
-| list | listpack | quicklist | 单节点 8 KB, 即 -2 |
+| list | listpack | quicklist | 单节点 8 KB, 即 `-2` |
 | hash | listpack | hashtable | 512 个字段、单值 64 字节 |
 | set 整数 | intset | hashtable | 512 个元素 |
 | set 字符串 | listpack | hashtable | 128 个元素、单值 64 字节 |
 | zset | listpack | skiplist 加 dict | 128 个元素、单值 64 字节 |
 
-- 阈值在 [redis.conf](https://github.com/redis/redis/blob/7.2/redis.conf) 里, 改了就是拿内存换 CPU;
-- 大规模编码是通用结构, 小规模编码靠连续内存省下指针开销;
+- 紧凑升级: Redis 7.0 用 listpack 替代旧版 ziplist, 只记当前项长度不再记前驱长度, 彻底消除连锁更新;
+- 空间换时间: 小规模编码靠连续内存省掉大量指针开销, 超阈值后自动转成适合大数据量的通用结构;
+- 阈值配置: 转换阈值定义在 [redis.conf](https://github.com/redis/redis/blob/7.2/redis.conf), 调大更省内存但单次扫描 CPU 略升;
+- 查看编码: 调优前用 `OBJECT ENCODING key` 确认当前真实底层编码;
 
 ```text
 127.0.0.1:6379> RPUSH q a b c
@@ -72,18 +71,14 @@ anki: true
 "intset"
 ```
 
-- 调内存先看 OBJECT ENCODING, 再决定改阈值还是改结构;
-- 阈值调大能让小集合更省内存, 但单次操作会变慢;
-
 ## Zset 为什么同时用 dict 与 skiplist？
 
-- 两类需求: 按成员查分数要 O(1), 按分数范围与名次要 O(log N);
-- dict: member 映射到 score, ZSCORE 一次命中;
-- skiplist: 按 score 有序, 范围扫描顺着底层链表走;
-- span: 每层记录跨过的节点数, 让 ZRANK 也是 O(log N);
-- 代价: 同一份数据存两遍, 用内存换两类查询都快;
-- 不用平衡树: 跳表代码短, 范围查询不需要中序回溯;
-- 源码: dict 与 zskiplist 的组合见 [server.h](https://github.com/redis/redis/blob/7.2/src/server.h) 的 zset 定义;
+- 两类查询: 按成员查分数需要 O(1), 按分数区间查或算排名需要有序的 O(log N);
+- dict 职责: 维护 `member -> score` 映射, 让 `ZSCORE` 一次哈希命中;
+- skiplist 职责: 按 score 从小到大排列, 范围查询顺着底层链表顺序扫描;
+- span 跨度: 跳表每层指针记录跨过的节点数, 使 `ZRANK` 也能在 O(log N) 内算清名次;
+- 共享对象: 两结构通过指针共享同一份成员与分值对象, 不重复拷贝字符串本身, 定义见 [server.h](https://github.com/redis/redis/blob/7.2/src/server.h);
+- 不用红黑树: 跳表范围扫描无需中序回溯, 实现更简短且易于按节点跨度维护排名;
 
 ## 跳表怎么查询和插入？
 
@@ -94,26 +89,21 @@ level 1:  head -> 2 --> 5 -> 6 --> 7 --> 9
 level 0:  1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9
 ```
 
-- 层数: 每个节点随机定层, 每升一层概率乘 0.25;
-- 上限: 最多 32 层, 期望复杂度 O(log N);
-- 查询: 从最高层向右走, 走不动就下降一层;
-- 插入: 记下每层前驱, 再按随机层数接指针;
-- 删除: 同样只改指针, 没有旋转与分裂;
+- 随机层高: 插入节点时随机定层, 每升一层概率乘 0.25, 最多 32 层;
+- 查找路径: 从最高层向右推进, 下一步过大或到尾就下降一层, 期望 O(log N);
+- 插入与删除: 沿查找路径记下每层前驱节点, 只改局部指针, 无需平衡树式的旋转或分裂;
 
 ## 跳表的优缺点是什么？
 
-- 优点: 增删查都是期望 O(log N), 实现比红黑树简单;
-- 优点: 天然有序, 范围查询与排名都很直接;
-- 优点: 局部改指针, 并发实现比树更容易;
-- 缺点: 复杂度依赖随机, 最坏退化成链表;
-- 缺点: 每节点多存多层指针, 内存开销比 listpack 大;
-- 用法: 只在 zset 规模大时启用, 小集合留给 listpack;
+- 优点一: 增删查期望复杂度均为 O(log N), 代码实现比红黑树与 AVL 树简单得多;
+- 优点二: 底层是有序双向链表, 范围查询与按排名检索非常直观高效;
+- 缺点一: 性能依赖概率平衡, 极端随机下最坏退化为 O(N) 链表;
+- 缺点二: 每个节点需保存多层前向指针与跨度, 内存占用比紧凑的 listpack 更高;
 
 ## Redis 序列化有哪几种方式？
 
-- 线协议: 客户端与服务端用 RESP 通信, 7.0 起支持 RESP3;
-- 值序列化: 存进去的字节由客户端决定, Redis 不解析内容;
-- 文本: JSON 可读, 跨语言, 体积偏大;
-- 二进制: Protobuf、Kryo 更小更快, 需要 schema 或注册类;
-- Java 侧: RedisTemplate 可配 String、Jackson、JDK 序列化;
-- 坑: JDK 序列化体积大, 反序列化还有安全风险;
+- 线协议: 客户端与服务端通信使用 RESP 文本协议, Redis 6/7 支持增强型 RESP3;
+- 值序列化: 存入 value 的字节格式由客户端自行决定, Redis 服务端不解析业务对象;
+- 文本格式: JSON 可读性好、跨语言通用, 但体积与解析开销偏大;
+- 二进制格式: Protobuf、Kryo、MessagePack 体积更小、编解码更快, 适合高吞吐场景;
+- Java 踩坑: Spring `RedisTemplate` 默认的 JDK 序列化体积大、不可读且有反序列化安全风险, 生产通常改配 String 或 Jackson;

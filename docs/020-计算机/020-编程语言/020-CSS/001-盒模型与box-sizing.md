@@ -9,6 +9,7 @@ anki: true
 
 - 简述 CSS 盒模型
 - 简述 box-sizing 属性的使用场景
+- CSS 盒模型的百分比尺寸按什么基准计算？
 
 ## 概念索引
 
@@ -18,6 +19,7 @@ anki: true
 - border box: 边框围出的可见外沿;
 - margin box: 外边距占住的外部空间;
 - content-box 与 border-box: 两种 width 口径, 后者让尺寸可控;
+- 百分比基准: width、padding、margin 百分比均相对包含块的行内宽度;
 
 ## 盒模型由哪几层组成？
 
@@ -37,21 +39,21 @@ anki: true
 ```
 
 - 四层由内到外: content → padding → border → margin;
-- 背景只画到 padding box, border 画边框, margin 永远透明;
-- `width`/`height` 默认只量 content box, 加 padding 就把盒子撑大;
-- 总占位 = content + padding + border + margin, 相邻 margin 还会合并;
+- 背景范围: 背景默认铺到 border box (可由 `background-clip` 调整), margin 永远透明;
+- 默认宽高: `width`/`height` 默认只量 content box, 加 padding 和 border 会撑大盒子;
+- 总占位: 等于 content + padding + border + margin, 常规流中相邻 margin 还会合并;
 - 内联元素例外: 竖直方向的 padding 与 margin 不推开行盒;
 - 规范: 四层盒子的原始定义见 [CSS Box Model](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_box_model);
 
-## 标准盒模型与替代盒模型有什么区别？
+## 标准盒模型与怪异盒模型有什么区别？
 
-| 项 | content-box | border-box |
+| 项 | 标准盒模型 (`content-box`) | 怪异/替代盒模型 (`border-box`) |
 | --- | --- | --- |
-| width 的含义 | 内容宽度 | 边框外沿宽度 |
-| 加 padding 后 | 盒子变大 | 内容区被压缩 |
-| 总占位 | width + padding + border | 就是 width |
+| width 的含义 | 内容区宽度 | 边框外沿宽度 |
+| 加 padding 后 | 盒子总宽变大 | 内容区被压缩 |
+| 可见总宽 | width + padding + border | 等于 width (未超限时) |
 | 默认值 | 是 | 否, 需显式设置 |
-| 适用 | 老代码的兼容默认值 | 尺寸算得准的组件开发 |
+| 适用 | 历史兼容默认值 | 尺寸可控的组件与栅格开发 |
 
 ```css
 .a { box-sizing: content-box; width: 100px; padding: 10px; border: 2px solid; }
@@ -62,7 +64,7 @@ anki: true
 ```
 
 - 计算口径: border-box 下内容宽 = width - 左右 padding - 左右 border;
-- 不为负: padding 与 border 之和超过 width 时, 内容区被压到 0, 盒子仍按 width 渲染;
+- 内容区下限: padding 与 border 之和超过 width 时, 内容区压到 0, 盒子总宽会被撑大到二者之和;
 
 ## box-sizing 的使用场景是什么？
 
@@ -87,12 +89,8 @@ anki: true
 - `min-`/`max-` 约束: 优先于 `width` 生效, 把尺寸夹到区间内;
 - 混合单位: `calc(100% - 24px)` 让定宽与流式共存;
 
+- 与 box-sizing 关系: `border-box` 只改变 width 覆盖的层, 不改变百分比参照基准;
+
 ```css
 .side { width: calc(100% - 240px); padding: 4%; }
 ```
-
-### 尺寸还有哪些易错点？
-
-- 注意: `border-box` 只改变 width 覆盖到哪一层, 不改变百分比基准;
-- 弹性布局: `flex-basis: 0` 会忽略 `width`, 尺寸由 flex 算法决定;
-- 初值: `box-sizing` 默认是 `content-box`;

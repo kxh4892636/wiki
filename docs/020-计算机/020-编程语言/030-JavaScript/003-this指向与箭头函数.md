@@ -9,6 +9,7 @@ anki: true
 
 - 简述 Javascript 中 this 的指向有哪些
 - 箭头函数和普通函数的区别是什么？
+- 什么情况下会出现 this 隐式丢失，如何修复？
 
 ## 概念索引
 
@@ -45,7 +46,8 @@ f();                // 严格模式抛错; 非严格模式看全局 name
 | new 绑定 | `new F()` | 新创建的对象 |
 
 - 优先级: new 高于显式, 显式高于隐式, 隐式高于默认;
-- 箭头函数: 不参与这套规则, call 与 bind 都改不动它;
+- DOM 回调: 普通函数作事件监听回调时, 浏览器显式把 `this` 指向绑定事件的当前元素;
+- 箭头函数: 不参与这套规则, call、apply、bind 都改不动它;
 
 ```js
 const o = { name: "o", f() { return this.name; } };
@@ -84,9 +86,9 @@ group.show(); // 前端a 前端b; 箭头函数拿到 show 的 this
 | super | 可用 | 继承外层 |
 | 常见用途 | 对象方法、构造函数 | 短回调、需要外层 this |
 
-- 不能 new: 没有 [[Construct]], 调用即抛 TypeError;
-- 没有 prototype: 函数对象上根本不存在这个属性;
-- 不适合: 对象方法、构造函数、需要转发 arguments 的包装器;
+- 不能 new: 没有 `[[Construct]]`, 调用即抛 TypeError, 也没有 `prototype` 属性;
+- 不能作生成器: 不支持 `yield`, 也不能用 `call`/`apply`/`bind` 改变 `this`;
+- 不适合场景: 对象方法、构造函数、需要依赖动态 `this` 的 DOM 事件回调;
 
 ```js
 const f = () => {};
@@ -105,6 +107,6 @@ f.prototype; // undefined
 ```js
 const obj = { name: "obj", getName() { return this.name; } };
 const f = obj.getName;
-f();         // undefined; 丢了隐式绑定
+f();         // 严格模式抛 TypeError; 非严格模式读 window.name
 f.call(obj); // "obj"
 ```

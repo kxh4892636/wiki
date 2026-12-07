@@ -10,6 +10,7 @@ anki: true
 - promise 有哪些状态？简述 promise.all 的实现原理
 - 简述常见异步编程方案 (promise, generator, async) 的原理
 - Promise 有哪些潜在的问题？
+- 如何用 Promise 控制异步任务的并发数？
 
 ## 概念索引
 
@@ -19,6 +20,7 @@ anki: true
 - 回调与生成器: 前者嵌套难管, 后者可暂停并被执行器驱动;
 - async/await: 生成器加自动执行器再加 Promise 的语法糖;
 - 不可取消: 创建后无法从外部中止, 是多数潜在问题的共同根因;
+- 并发限流: 用运行计数加等待队列控制同时执行的异步任务上限;
 
 ## Promise 有哪三种状态？
 
@@ -131,7 +133,7 @@ fetchData().then((data) => { if (cancelled) return; render(data); });
 
 - 异常: `then` 里抛错会跳过后续所有 `then`, 直到遇到 `catch`;
 - 开销: 每个 `then` 都新建 Promise 并排一个微任务, 超长链有额外成本;
-- 误用: 在 `new Promise` 里包一个已有 Promise, 多一层且丢失取消能力;
+- 反模式: 在 `new Promise` 里再包一个已有 Promise, 徒增一层包装且易漏传错误;
 
 ## 异步任务怎么控制并发？
 
@@ -149,7 +151,7 @@ const limit = (max) => {
     if (!queue.length || running >= max) return;
     const { task, resolve, reject } = queue.shift();
     running++;
-    task().then(resolve, reject).finally(() => { running--; next(); });
+    Promise.resolve().then(task).then(resolve, reject).finally(() => { running--; next(); });
   };
   return (task) => new Promise((resolve, reject) => {
     queue.push({ task, resolve, reject });

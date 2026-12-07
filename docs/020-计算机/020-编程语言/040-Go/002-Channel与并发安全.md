@@ -14,58 +14,61 @@ anki: true
 
 ## 概念索引
 
-- channel: goroutine 之间传递值的通信管道;
-- 缓冲: 决定发送是否立即完成;
-- 关闭: 表示不会再发送值;
-- 线程安全: 多个 goroutine 同时访问时的正确性;
-- 同步原语: mutex、RWMutex、atomic、WaitGroup;
+- channel: goroutine 间传递值与同步信号的通信管道;
+- hchan: channel 底层结构，包含环形缓冲、等待队列与互斥锁;
+- 缓冲语义: 无缓冲同步交接，有缓冲借助环形队列解耦收发;
+- 线程安全: 多 goroutine 并发访问时不发生数据竞争;
+- map 并发方案: 互斥锁、`sync.Map` 与分片锁;
+- 同步原语: channel、mutex、RWMutex、atomic、context、WaitGroup;
 
 ## 有缓冲与无缓冲 channel 有什么区别？
 
 | 类型 | 创建 | 发送完成条件 | 同步语义 |
 | --- | --- | --- | --- |
-| 无缓冲 | make(chan T) | 有接收者配对 | 发送与接收同步交接 |
-| 有缓冲 | make(chan T, n) | 缓冲区未满 | 先入缓冲，解耦双方 |
-| nil channel | var ch chan T | 永远阻塞 | 不能发送或接收 |
+| 无缓冲 | `make(chan T)` | 有接收者同时就绪 | 强同步交接，不存数据 |
+| 有缓冲 | `make(chan T, n)` | 缓冲区未满 | 先入环形缓冲，异步解耦 |
+| nil channel | `var ch chan T` | 永远阻塞 | 收发永久阻塞，关闭 panic |
 
 ```go
 unbuffered := make(chan int)
 buffered := make(chan int, 2)
 
-buffered <- 1 // 缓冲未满，不阻塞
+buffered <- 1 // 缓冲未满，直接写入环形队列不阻塞
 buffered <- 2
 fmt.Println(<-buffered, <-buffered)
 ```
 
-- 无缓冲更像交接点，不是队列;
-- 有缓冲容量满时发送阻塞，空时接收阻塞;
-- 关闭后仍可读出缓冲值，读完后返回零值与 false;
+- 交接机制: 无缓冲 channel 缓冲区长度为 0，发送者直接把值拷给接收者或挂起;
+- 阻塞条件: 有缓冲 channel 满时发送阻塞、空时接收阻塞;
+- 关闭行为: 关闭后仍可读出残余缓冲值，读完返回零值与 `ok == false`，再发或重复关会 panic;
 
 ## channel 如何保证线程安全？
 
-| 操作 | 安全性 |
+| 内部机制 | 作用 |
 | --- | --- |
-| 多 goroutine 同时发送 | channel 内部同步，安全 |
-| 多 goroutine 同时接收 | 安全，每个值只被一个接收者拿到 |
-| 关闭与发送并发 | 可能 panic，需由协调者保证 |
-| 通过 channel 传指针 | 只传递指针，底层数据仍可能被并发修改 |
+| `hchan.lock` 互斥锁 | 保护环形缓冲区、元素计数与收发等待队列 |
+| `sendq` / `recvq` 队列 | 阻塞的 goroutine 在锁保护下入队休眠与唤醒 |
+| happens-before 语义 | 发送完成先于对应接收完成，保证内存可见性 |
+| 直接拷贝优化 | 接收者已在等待时，持锁直接写入目标栈跳过缓冲 |
 
 ```go
 ch := make(chan int)
 go func() { ch <- 1 }()
-fmt.Println(<-ch) // channel 保证这次交接同步
+fmt.Println(<-ch) // 内部加锁并建立 happens-before 同步
 ```
 
-- channel 只保护“传递”这个动作;
-- 发送方在发送后继续修改同一份数据，仍会与接收方竞争;
-- 关闭原则: 由发送方关闭，且确认不会再有发送;
+- 实现原理: channel 底层 `hchan` 自带一把互斥锁，所有发送、接收与关闭都先加锁再改队列;
+- 安全边界: channel 只保证“传递值”这一步并发安全，多发多收不会丢值或重复消费;
+- 指针风险: 传递指针后若发送方继续修改同一对象，仍会与接收方产生数据竞争;
+- 关闭约定: 应由发送方或统一协调者关闭，避免与并发发送冲突触发 panic;
 
 ## map 是线程安全的吗？
 
-- 不是: 并发读写 map 会触发 data race，甚至直接 panic;
-- 方案一: `sync.Mutex` / `sync.RWMutex` 保护整张 map;
-- 方案二: `sync.Map`，适合读多写少或键集合稳定的场景;
-- 检查: `go test -race ./...` 只能发现已执行路径上的竞争;
+- 并发风险: 原生 map 非线程安全，并发读写会触发运行时 `fatal error` 且无法用 `recover` 捕获;
+- 方案一: 用 `sync.Mutex` 或 `sync.RWMutex` 保护整张 map，通用且实现简单;
+- 方案二: 用 `sync.Map`，内部以只读 `read` 表加可写 `dirty` 表分离，适合读多写少或键稳定场景;
+- 方案三: 分片锁按 key 哈希拆成多张子 map 各自加锁，适合高并发写入降低锁竞争;
+- 竞态检测: `go test -race ./...` 可在测试期捕获已执行路径上的数据竞争;
 
 ```go
 var (
@@ -82,12 +85,13 @@ func Get(k string) int {
 
 ## goroutine 之间有哪些通信方式？
 
-| 方式 | 适用 |
-| --- | --- |
-| channel | 传递数据、事件、完成信号 |
-| mutex / RWMutex | 保护共享可变状态 |
-| atomic | 简单计数、标志位 |
-| context | 取消、超时、跨调用链传值 |
-| WaitGroup | 等待一组 goroutine 完成 |
+| 方式 | 核心用途 | 典型场景 |
+| --- | --- | --- |
+| channel | 传递数据、事件与完成信号 | 生产者-消费者、任务分发 |
+| Mutex / RWMutex | 互斥保护共享可变状态 | 内存缓存、复杂数据结构 |
+| atomic | 无锁原子读写简单变量 | 计数器、状态标志位 |
+| context | 跨调用链传递取消与超时 | 请求超时、级联退出 |
+| WaitGroup | 等待一组 goroutine 结束 | 并发子任务汇聚 |
 
-- 优先通过通信共享内存，减少共享可变状态;
+- 设计原则: 优先用 channel 传递数据所有权（通过通信共享内存），而非裸共享变量;
+- 选型边界: 高频读写纯共享状态时，Mutex 或 atomic 比 channel 更直接且开销更低;

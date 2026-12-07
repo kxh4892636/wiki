@@ -8,6 +8,8 @@ anki: true
 ## 常见问题
 
 - Redis 如何实现分布式锁？
+- 业务没跑完锁过期了怎么办？Redisson 看门狗和常见特性有哪些？
+- Redis 主从切换为什么会丢锁？Redlock 和 fencing token 能解决吗？
 
 ## 概念索引
 
@@ -85,20 +87,13 @@ sequenceDiagram
 
 - 根因: 复制是异步的, 加锁成功不等于已落到从库;
 - 缓解: WAIT 命令等从库确认, 但会增加延迟且不保证切换时仍成立;
-- 红锁: 对 5 个独立节点多数派加锁, 仍受时钟与进程暂停影响, 有争议;
-- 争议: 见 [Kleppmann 对 Redlock 的分析](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html);
+- 红锁: 对 5 个独立节点多数派加锁, 仍受时钟跳变与 GC 暂停影响, 见 [Kleppmann 对 Redlock 的分析](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html);
+- fencing token: 锁服务每次加锁发放单调递增版本号, 下游存储校验并拒绝小于已记录版本的迟到写请求;
 
 ## 什么时候不该用 Redis 锁？
 
 - 强一致场景: 金融扣减这类操作, 用数据库唯一约束或行锁更可靠;
 - 长事务: 持锁时间远超 TTL 时, 续期与 fencing 都很难做对;
-- 需要严格互斥: ZooKeeper 临时顺序节点或 etcd 租约更稳;
-- 只是防重复: 幂等键加唯一索引, 比分布式锁简单;
-- 组合用法: 锁只减少并发, 真正的正确性交给 fencing token 与幂等;
-
-## 落地时要检查哪些点？
-
-- 加锁与设过期是一条命令;
-- 值是唯一 token, 释放走 Lua 比对;
-- TTL 有上限, 续期有退出条件;
-- 关键路径带版本号或幂等键, 不假设锁绝对可靠;
+- 严格互斥: 需要强一致协调时, ZooKeeper 临时顺序节点或 etcd 租约更稳;
+- 仅防重复: 幂等键加唯一索引比分布式锁更简单可靠;
+- 组合用法: Redis 锁只负责减少并发争抢, 最终正确性交给 fencing token 或幂等兜底;

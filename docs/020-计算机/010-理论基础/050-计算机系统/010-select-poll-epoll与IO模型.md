@@ -13,41 +13,43 @@ anki: true
 
 ## 概念索引
 
-- 阻塞 I/O: 调用后一直睡到数据就绪并复制完成;
+- 阻塞 I/O: 调用后一直睡眠到数据就绪并复制完成;
 - 非阻塞 I/O: 没数据立刻返回错误码，由应用轮询;
 - I/O 多路复用: 一次等待多个描述符，谁就绪处理谁;
-- 信号驱动: 就绪时内核发信号通知;
-- 异步 I/O: 内核完成复制后回调，全程不阻塞;
-- 边缘触发: 只在状态变化时通知一次;
+- 信号驱动: 数据就绪时内核发信号通知应用来读;
+- 异步 I/O: 内核完成等待与数据复制后再通知应用，全程不阻塞;
+- 水平触发与边缘触发: epoll 的两种通知模式，按缓冲区状态持续提醒或仅在变化时提醒一次;
 - 缓冲区: 用户态与内核之间搬运数据的载体，读写的计量单位;
 
 ## 五种 I/O 模型分别怎么工作？
 
+- 两阶段模型: 一次读 I/O 分「第一阶段等数据到达内核缓冲区」与「第二阶段把数据从内核复制到用户空间」;
+
 | 模型 | 第一阶段等数据 | 第二阶段复制 | 典型接口 |
 | --- | --- | --- | --- |
-| 阻塞 | 进程睡 | 进程睡 | `read` |
-| 非阻塞 | 轮询 | 进程睡 | `read` + `O_NONBLOCK` |
-| 多路复用 | `select` 睡 | 进程睡 | `select`、`poll`、`epoll` |
-| 信号驱动 | 立刻返回，等信号 | 进程睡 | `SIGIO` |
-| 异步 | 立刻返回 | 内核完成才通知 | `io_uring`、POSIX AIO |
+| 阻塞 | 进程阻塞等待 | 进程阻塞等待 | `read` |
+| 非阻塞 | 不断轮询，无数据返 `EAGAIN` | 进程阻塞等待 | `read` + `O_NONBLOCK` |
+| 多路复用 | 阻塞在多路复用调用上 | 进程阻塞等待 | `select`、`poll`、`epoll` |
+| 信号驱动 | 立刻返回，就绪时收信号 | 进程阻塞等待 | `SIGIO` |
+| 异步 | 立刻返回 | 内核复制完成后才回调 | `io_uring`、POSIX AIO |
 
-- 关键: 前四种都是同步 I/O，因为复制阶段仍由进程自己等;
-- 异步: 只有内核把数据放进用户缓冲区后才回调，才算真异步;
-- 演进: 多路复用把「等」合并，异步 I/O 把「复制」也交给内核;
+- 同步边界: 前四种都属同步 I/O，因为第二阶段复制数据期间调用线程仍须等待;
+- 真异步: 只有内核把数据全部拷进用户缓冲区后再通知，才算异步 I/O;
+- 演进方向: 多路复用把大量连接的「等」合并到单线程，异步 I/O 进一步把「复制」也交给内核;
 
 ## select、poll、epoll 有什么区别？
 
 | 项 | select | poll | epoll |
 | --- | --- | --- | --- |
 | 描述符上限 | `FD_SETSIZE`，默认 1024 | 无固定上限 | 无固定上限 |
-| 数据传递 | 位图每次全量复制 | 数组每次全量复制 | 注册一次，内核保存 |
-| 就绪判断 | 内核遍历全部 fd，`O(n)` | 同 select | 就绪链表直接返回，`O(1)` |
-| 返回内容 | 修改位图，应用要重扫 | 填 `revents` | 只返回就绪的 fd |
-| 触发方式 | 水平 | 水平 | 水平或边缘 |
+| 数据传递 | 位图每次全量拷入内核 | 数组每次全量拷入内核 | `epoll_ctl` 注册一次，内核持久化 |
+| 就绪判断 | 内核遍历全部 fd，`O(n)` | 内核遍历全部 fd，`O(n)` | 事件回调挂入就绪链表，`O(1)` |
+| 返回内容 | 原地改位图，应用需重扫 | 填 `revents`，应用需重扫 | 只返回就绪的 fd 集合 |
+| 触发方式 | 水平触发 | 水平触发 | 水平触发或边缘触发 |
 
-- 结构: `epoll` 用红黑树存关注的 fd，就绪事件挂到链表，`epoll_wait` 直接取，见 [epoll(7)](https://man7.org/linux/man-pages/man7/epoll.7.html);
-- 场景: 连接数少且跨平台用 `select`，连接多且长连接用 `epoll`;
-- 陷阱: `epoll` 的优势在 fd 多而活跃少，活跃比例高时未必更快;
+- 内部结构: `epoll` 用红黑树管理关注的 fd，注册设备回调，就绪时挂到就绪链表供 `epoll_wait` 直接取，见 [epoll(7)](https://man7.org/linux/man-pages/man7/epoll.7.html);
+- 场景选型: 连接数少且要跨平台用 `select`，超过 1024 且非 Linux 平台用 `poll`，Linux 高并发长连接首选 `epoll`;
+- 性能边界: `epoll` 的优势在于「连接多而活跃少」，若几乎所有 fd 同时活跃，回调维护未必比 `poll` 更快;
 
 ```c
 int ep = epoll_create1(0);
@@ -59,49 +61,49 @@ int n = epoll_wait(ep, evs, 64, -1);   // -1 表示永久阻塞
 
 ## 水平触发与边缘触发有什么不同？
 
-- 水平触发: 只要缓冲区还有数据，每次 `epoll_wait` 都会通知;
-- 边缘触发: 只在状态由无变有那一刻通知一次，之后不再提醒;
-- 要求: 边缘触发必须配非阻塞 fd，并循环读到 `EAGAIN` 为止;
-- 风险: 边缘触发下少读一次，数据就永远留在缓冲区且不再有事件;
-- 选择: 水平触发写起来简单，边缘触发减少系统调用次数;
+- 水平触发（LT）: 只要缓冲区还有未读数据或可写空间，每次 `epoll_wait` 都会继续通知;
+- 边缘触发（ET）: 只在缓冲区状态由无变有那一刻通知一次，后续不再重复提醒;
+- 编程要求: 边缘触发必须配合非阻塞 fd，并循环 `read`/`write` 直到返回 `EAGAIN` 为止;
+- 漏读风险: 边缘触发下一次没读完，剩余数据会一直滞留在缓冲区且不会再触发事件;
+- 取舍: 水平触发不易出错，边缘触发减少无效唤醒与系统调用次数;
 
 ```mermaid
 sequenceDiagram
   participant K as 内核
   participant A as 应用
   Note over K: 缓冲区到达 100 字节
-  K-->>A: LT: 每次都通知
-  K-->>A: ET: 只通知这一次
-  A->>K: read 直到返回 EAGAIN
+  K-->>A: LT: 未读完则每次都通知
+  K-->>A: ET: 仅状态变化通知一次
+  A->>K: 循环 read 直到返回 EAGAIN
 ```
 
-- 例外: `EPOLLONESHOT` 让事件只报一次，多线程下配合重新注册;
+- 并发控制: `EPOLLONESHOT` 保证同一 fd 同一时刻只被一个线程处理，处理完需重新注册;
 
 ## BIO 与 NIO 有什么区别？
 
-- BIO: 一个连接一个线程，读不到就阻塞，线程数随连接数线性增长;
-- NIO: 一个线程用选择器管上千连接，只在就绪时处理;
-- 数据形态: BIO 面向流，NIO 面向缓冲区加通道;
-- 复制: `FileChannel.transferTo` 走零拷贝，比流式复制少两次搬运;
-- 代价: NIO 代码要自己处理半包、粘包与状态机，复杂度高;
+- 模型映射: Java BIO 对应同步阻塞 I/O，NIO 对应非阻塞 I/O 配合 I/O 多路复用（`Selector` 底层走 `epoll` 等）;
+- 线程模型: BIO 通常一连接一线程，读不到就阻塞; NIO 单线程用 `Selector` 管理成千上万连接，仅处理就绪事件;
+- 数据形态: BIO 面向单向字节/字符流，NIO 面向可读写的缓冲区 `Buffer` 与双向通道 `Channel`;
+- 传输优化: `FileChannel.transferTo` 可触发内核零拷贝，省去用户态来回搬运;
+- 开发代价: NIO 需自行维护半包、粘包与连接状态机，工程中常借助 Netty 封装;
 
 ## 怎么判断写文件时 Buffer 已经写满？
 
-- 三值: `capacity` 是总容量，`position` 是写到的位置，`limit` 是可写上限;
-- 判满: `position == limit` 或 `!buffer.hasRemaining()` 即为满;
-- 写前: 检查 `remaining()`，不够就 `flip` 后先 `write` 再 `compact`;
-- 写时: `channel.write` 返回 0 表示内核缓冲区满，要注册写事件稍后再写;
-- 异常: 直接 `put` 超界抛 `BufferOverflowException`，读超界抛 `BufferUnderflowException`;
+- 三个指针: `capacity` 是总容量，`position` 是当前读写位置，`limit` 是本次读写上限;
+- 判满条件: 写模式下 `position == limit`（或 `!buffer.hasRemaining()`）即表示 `Buffer` 已写满;
+- 写满处理: 写入前检查 `remaining()`，不够时调用 `flip()` 切读模式写出到通道，再 `compact()` 挪走未写完数据回到写模式;
+- 通道写满: `channel.write(buf)` 返回 0 表示内核写缓冲区已满，需注册可写事件稍后继续写;
+- 越界异常: 已满仍直接 `put` 抛 `BufferOverflowException`，空读抛 `BufferUnderflowException`;
 
 ```java
 ByteBuffer buf = ByteBuffer.allocate(4096);
 while (in.read(buf) != -1) {
-  buf.flip();                 // 切换到读模式
+  buf.flip();                 // 切换到读模式：limit = position, position = 0
   while (buf.hasRemaining()) {
-    out.write(buf);           // 可能只写一部分
+    out.write(buf);           // 可能只写出部分字节
   }
-  buf.compact();              // 保留残余，回到写模式
+  buf.compact();              // 保留未写完残余，回到写模式
 }
 ```
 
-- 要点: `flip` 把 `limit` 设为 `position` 并归零 `position`，写读模式靠它切换;
+- 模式切换: `flip()` 把 `limit` 设为 `position` 并将 `position` 归零，是从写入切换为读出的关键动作;
