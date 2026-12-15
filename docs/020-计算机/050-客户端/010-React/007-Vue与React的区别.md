@@ -9,14 +9,6 @@ anki: true
 
 - 简述 Vue 和 React 的区别
 
-## 概念索引
-
-- 设计模型: React 主打函数式 + JSX，Vue 主打响应式系统 + 模板单文件组件（SFC）;
-- 状态更新: React 靠不可变快照与显式 setter，Vue 靠 Proxy 自动依赖追踪与直接修改;
-- 渲染机制: React 靠组件级重渲染 + Fiber 协调，Vue 靠依赖追踪 + 模板编译静态标记;
-- 组件通信: React 坚持单向数据流（props/回调/Context），Vue 提供 emit、provide 与 v-model 语法糖;
-- 生态与选型: React 生态开放自选库，Vue 官方全家桶开箱即用;
-
 ## 设计模型有什么不同？
 
 | 项 | React | Vue |

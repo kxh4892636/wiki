@@ -9,17 +9,9 @@ anki: true
 
 - 简述 React setstate 原理
 
-## 概念索引
-
-- setter: `useState` 返回的更新函数（类组件对应 `this.setState`）;
-- 状态快照: 单次渲染周期内组件读取到的 state 值固定不变;
-- 更新队列: 挂在 Fiber Hook 节点上的环形链表，按入队顺序重放计算新 state;
-- 自动批处理: React 18+ 将同一次回调或异步任务中的多次更新合并为一次渲染;
-- 不可变与 bailout: React 用 `Object.is` 比较新旧 state，引用相同则跳过重渲染;
-
 ## setter 如何请求更新？
 
-面试题中的 `setState` 泛指 React 状态更新机制；函数组件通过 `useState` 返回的 setter 触发更新。
+面试题中的 `setState` 泛指 React 状态更新机制：类组件对应 `this.setState`，函数组件通过 `useState` 返回的 setter 触发更新。
 
 | 步骤 | 内部行为 |
 | --- | --- |

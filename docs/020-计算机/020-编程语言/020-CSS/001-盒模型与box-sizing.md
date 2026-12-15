@@ -11,16 +11,6 @@ anki: true
 - 简述 box-sizing 属性的使用场景
 - CSS 盒模型的百分比尺寸按什么基准计算？
 
-## 概念索引
-
-- 盒模型: 元素占位的四层结构;
-- content box: 放内容的区域;
-- padding box: 内边距与内容合并后的区域;
-- border box: 边框围出的可见外沿;
-- margin box: 外边距占住的外部空间;
-- content-box 与 border-box: 两种 width 口径, 后者让尺寸可控;
-- 百分比基准: width、padding、margin 百分比均相对包含块的行内宽度;
-
 ## 盒模型由哪几层组成？
 
 ```text

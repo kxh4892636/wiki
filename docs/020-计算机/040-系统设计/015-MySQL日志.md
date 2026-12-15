@@ -11,15 +11,6 @@ anki: true
 - 简述 undo log 和 redo log 的作用
 - redo log 和 binlog 如何通过两阶段提交保证数据一致？
 
-## 概念索引
-
-- redo log: 记录数据页改动的物理日志, 保证崩溃可恢复;
-- undo log: 记录行的旧版本, 支撑事务回滚与 MVCC 快照读;
-- binlog: Server 层逻辑变更日志, 用于主从复制与按时间点恢复;
-- WAL: 先顺序写日志再异步刷数据页;
-- 两阶段提交: 让 redo log 与 binlog 的提交状态保持一致;
-- 崩溃恢复: 用 redo 补已提交的页, 用 undo 撤未提交的事务;
-
 ## 三种日志分别记什么？
 
 | 日志 | 归属 | 内容 | 核心用途 |
@@ -30,11 +21,11 @@ anki: true
 
 - 归属差异: redo 与 undo 属于 InnoDB 引擎, binlog 属于 Server 层, 所有引擎共用;
 - 写入特点: redo 循环写、空间固定复用, binlog 追加写、写满切新文件;
-- 分工口诀: redo 保已提交不丢, undo 保未提交可撤, binlog 保历史变更可重放;
+- 分工口诀: redo 保已提交不丢, undo 保未提交可撤, binlog 保历史变更可重放; 崩溃恢复就是用 redo 补已提交的页, 用 undo 撤未提交的事务;
 
 ## redo log 为什么能保证持久性？
 
-- WAL 机制: 修改缓冲池脏页前先顺序追加 redo, 把随机写盘转成顺序写盘;
+- WAL 机制: 先顺序写日志再异步刷数据页, 修改缓冲池脏页前先顺序追加 redo, 把随机写盘转成顺序写盘;
 - 循环复用: 日志文件环形写入, 脏页刷盘后推进检查点 (checkpoint), 之前日志即可覆盖;
 - 刷盘策略: `innodb_flush_log_at_trx_commit` 设为 1 每次提交刷盘最安全, 0 或 2 用吞吐换可能丢 1 秒;
 - 崩溃恢复: 实例重启时重放检查点之后的 redo 记录, 把已提交但未刷盘的数据页补齐;
@@ -68,7 +59,7 @@ sequenceDiagram
     S-->>C: 返回成功
 ```
 
-- 为什么需要: redo 属引擎层、binlog 属 Server 层, 若分开写且中途崩溃, 主库数据与 binlog 就会错位;
+- 为什么需要: 两阶段提交让 redo log 与 binlog 的提交状态保持一致; redo 属引擎层、binlog 属 Server 层, 若分开写且中途崩溃, 主库数据与 binlog 就会错位;
 - 崩在写 binlog 前: 重启见 redo 处于 `prepared` 且 binlog 缺失该事务, 直接用 undo 回滚;
 - 崩在写 binlog 后: 重启见 redo 处于 `prepared` 且 binlog 完整包含该事务, 直接补提交;
 - 最终效果: 无论崩溃发生在哪一步, 主库恢复结果与从库按 binlog 重放的结果完全一致;

@@ -12,15 +12,6 @@ anki: true
 - Loader 和 Plugin 有什么区别？
 - Tree shaking 的原理与前提条件是什么？
 
-## 概念索引
-
-- 入口与依赖图: 从入口递归解析模块引用形成的有向依赖图;
-- Compiler 与 Compilation: Compiler 管全生命周期，Compilation 管单次构建;
-- Loader: 把非 JS 资源转换为可执行模块的翻译函数;
-- Plugin: 挂载在生命周期钩子上扩展或改写构建流程;
-- Chunk 与 Asset: Module 按策略分组为 Chunk，渲染后落盘为 Asset;
-- Tree shaking: 基于 ESM 静态分析在生成阶段剔除未引用导出;
-
 ## Webpack 用在哪些场景？
 
 - 应用打包: 把成千上万个模块合并成少量浏览器可加载的文件;

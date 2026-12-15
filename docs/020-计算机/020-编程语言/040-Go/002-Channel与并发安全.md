@@ -12,15 +12,6 @@ anki: true
 - Maps 是线程安全的吗？怎么解决它的并发安全问题？
 - Golang 的协程通信方式有哪些？
 
-## 概念索引
-
-- channel: goroutine 间传递值与同步信号的通信管道;
-- hchan: channel 底层结构，包含环形缓冲、等待队列与互斥锁;
-- 缓冲语义: 无缓冲同步交接，有缓冲借助环形队列解耦收发;
-- 线程安全: 多 goroutine 并发访问时不发生数据竞争;
-- map 并发方案: 互斥锁、`sync.Map` 与分片锁;
-- 同步原语: channel、mutex、RWMutex、atomic、context、WaitGroup;
-
 ## 有缓冲与无缓冲 channel 有什么区别？
 
 | 类型 | 创建 | 发送完成条件 | 同步语义 |

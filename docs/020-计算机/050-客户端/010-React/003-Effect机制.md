@@ -10,14 +10,6 @@ anki: true
 - 简述 React 中的 Effect Hook 机制
 - 什么场景下不该用 useEffect？
 
-## 概念索引
-
-- Effect: 将 React 组件与外部系统同步的机制，由 setup 与 cleanup 组成;
-- 执行时机: 提交后触发，`useLayoutEffect` 同步阻断绘制，`useEffect` 通常绘制后运行;
-- 依赖数组: 用 `Object.is` 逐项比较响应式值，决定是否重新同步;
-- cleanup: 在下一次 setup 运行前与组件卸载时执行，撤销旧副作用;
-- 使用边界: 不用于派生状态、用户交互逻辑与纯同步初始化;
-
 ## Effect 解决什么问题？
 
 - 网络连接: 在 setup 中建立连接，在 cleanup 中断开连接;

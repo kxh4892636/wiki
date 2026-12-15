@@ -13,16 +13,6 @@ anki: true
 - 简述 Redis 字符串的底层结构
 - Redis 序列化有哪些方式？
 
-## 概念索引
-
-- 数据结构: 对外暴露的 5 种基础类型与 4 种扩展类型;
-- 底层编码: 同一类型在不同数据规模下选用的内部存储结构;
-- SDS: 带长度头的动态字节数组, 是字符串的底层实现;
-- listpack 与 quicklist: 紧凑连续列表及其串成的双向链表, 替代旧版 ziplist;
-- intset: 只存整数的有序紧凑数组;
-- skiplist 与 dict: 跳表支撑有序范围与排名, 哈希表支撑 O(1) 查分数;
-- RESP 与值序列化: RESP 是线协议, 值的编码格式由客户端自选;
-
 ## Redis 对外有哪几种数据结构？
 
 | 类型 | 语义 | 典型命令 |
@@ -58,6 +48,7 @@ anki: true
 | zset | listpack | skiplist 加 dict | 128 个元素、单值 64 字节 |
 
 - 紧凑升级: Redis 7.0 用 listpack 替代旧版 ziplist, 只记当前项长度不再记前驱长度, 彻底消除连锁更新;
+- 紧凑编码: intset 是只存整数的有序紧凑数组, listpack 是紧凑连续列表, quicklist 把多个 listpack 串成双向链表;
 - 空间换时间: 小规模编码靠连续内存省掉大量指针开销, 超阈值后自动转成适合大数据量的通用结构;
 - 阈值配置: 转换阈值定义在 [redis.conf](https://github.com/redis/redis/blob/7.2/redis.conf), 调大更省内存但单次扫描 CPU 略升;
 - 查看编码: 调优前用 `OBJECT ENCODING key` 确认当前真实底层编码;

@@ -15,20 +15,12 @@ anki: true
 - 实现自适应两栏布局
 - CSS 多列布局（multi-column）与 flex 有什么区别？
 
-## 概念索引
+## Flex 布局的原理是什么？
 
 ![flex 容器: 主轴与交叉轴的起止点, 主尺寸与交叉尺寸](./images/flex-axes.jpg)
 
-- 主轴: item 依次排布的方向;
-- 交叉轴: 与主轴垂直的方向;
+- 坐标轴: 主轴是 item 依次排布的方向, 交叉轴与之垂直;
 - 容器与项目: 容器由 `display: flex` 建立, 直接子元素即项目;
-- 剩余空间: 主轴长度减去各项基准尺寸;
-- flex-grow 与 flex-shrink: 前者按比例分剩余空间, 后者按 `shrink × basis` 加权分摊溢出;
-- flex-basis: 放大收缩前的基准尺寸, 决定 grow/shrink 的计算起点;
-- 多列布局: 用 `column-count` 把同一段连续内容切成报纸式多栏;
-
-## Flex 布局的原理是什么？
-
 - 一维布局: 只沿主轴排布, 换行后每行独立计算;
 - 两步分配: 先按 basis 定基准, 再放大剩余空间或压缩溢出空间;
 - 剩余与溢出: 正剩余按 `flex-grow` 比例分配, 负溢出按 `flex-shrink × flex-basis` 加权收缩;
