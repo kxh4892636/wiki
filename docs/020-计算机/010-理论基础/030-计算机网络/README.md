@@ -9,7 +9,7 @@
 - [DNS解析与劫持](./007-DNS解析与劫持.md)
 - [ARP与路由协议](./008-ARP与路由协议.md)
 - [HTTP保活与报文头](./009-HTTP保活与报文头.md)
-- [HTTP方法与状态码](./010-HTTP方法与状态码.md)
+- [术语索引：HTTP 方法与状态码](./010-HTTP方法与状态码术语索引.md)
 - [HTTP版本演进](./011-HTTP版本演进.md)
 - [HTTPS与TLS握手](./012-HTTPS与TLS握手.md)
 - [Cookie-Session与JWT](./013-Cookie-Session与JWT.md)

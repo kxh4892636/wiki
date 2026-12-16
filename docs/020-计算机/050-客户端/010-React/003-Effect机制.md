@@ -12,10 +12,11 @@ anki: true
 
 ## Effect 解决什么问题？
 
-- 网络连接: 在 setup 中建立连接，在 cleanup 中断开连接;
-- 事件订阅: 注册浏览器或第三方监听，cleanup 负责取消订阅;
-- 定时器: 创建 `setInterval` / `setTimeout`，cleanup 中清除计时器;
-- 第三方控件: 初始化非 React 管理的图表或编辑器实例，cleanup 销毁实例;
+- 定位: Effect 是连接外部系统的同步机制，不是钩子;
+- 同步对象: 连接、订阅、定时器、第三方控件等需创建销毁配对;
+- 结构: setup 建立连接并返回 cleanup，cleanup 撤销影响;
+- 语义: 依赖变化先清旧连接再建新连接，保持与状态一致;
+- 服务端: SSR 不运行 Effect，浏览器 API 逻辑放这里;
 
 ```jsx
 useEffect(() => {
@@ -32,37 +33,26 @@ useEffect(() => {
 | `useInsertionEffect` | DOM 变更前同步执行 | CSS-in-JS 库动态注入样式标签 |
 | `useLayoutEffect` | DOM 提交后、浏览器绘制前同步执行 | 测量布局尺寸、同步修正位置防闪烁 |
 | `useEffect` | 通常在浏览器绘制后异步执行 | 订阅、网络请求、日志与第三方同步 |
-| `useEffectEvent` | 在 Effect 内读取最新非响应式值 | 避免无关回调导致 Effect 重复重连 |
 
-- 异步不阻塞: `useEffect` 推迟到绘制后运行，避免副作用阻塞首屏或交互帧渲染;
-- 同步防闪烁: `useLayoutEffect` 阻塞浏览器绘制，适合读 DOM 几何尺寸后立刻二次同步更新;
-- 交互特例: 由离散用户交互（如点击）触发的 `useEffect` 可能在绘制前被提前冲刷;
-- 服务端跳过: SSR 阶段只生成静态 HTML，不运行任何 Effect;
+- 异步不阻塞: `useEffect` 绘制后跑，不阻塞首屏渲染;
+- 同步防闪烁: `useLayoutEffect` 绘制前阻塞，读 DOM 后同步更新;
+- 交互特例: 离散交互触发的 `useEffect` 可能绘制前提前冲刷;
+- 最新值: `useEffectEvent` 读最新值而不加依赖，避免重连;
 
 ## 依赖数组如何工作？
 
-| 写法 | 行为 | 适用场景 |
-| --- | --- | --- |
-| 省略依赖 | 每次组件提交后都先 cleanup 再 setup | 极少使用，容易引发过度执行 |
-| `[]` | 仅首次挂载 setup，卸载时 cleanup | 不依赖任何响应式值的初始化 |
-| `[a, b]` | 任一项变化时先 cleanup 旧闭包再 setup 新闭包 | 常规外部系统同步 |
-
-- 比较规则: React 对依赖数组逐项用 `Object.is` 浅比较，引用变化即视为改变;
-- 响应式值: 组件内读取的 props、state 及基于它们计算出的变量和函数都须列入依赖;
-- 长度固定: 依赖数组必须是静态字面量且长度固定，配合 ESLint 规则防漏写导致旧闭包;
+- 比较规则: 依赖逐项用 `Object.is` 比较，新建对象函数即变化;
+- 依赖内容: props、state 及派生值都要列入，漏写读到旧闭包;
+- 省略与空数组: 省略时每次提交都 cleanup 再 setup; 空数组仅首次;
+- 长度固定: 依赖长度与顺序固定，Hook 不能放条件分支;
+- 防漏写: 启用 exhaustive-deps，StrictMode 会暴露遗漏清理;
+- 竞态: 请求顺序不可控，旧请求可能覆盖新结果，cleanup 取消;
 
 ```jsx
 useEffect(() => {
-  let ignore = false;
-  setData(null);
-
-  fetchData(id).then((result) => {
-    if (!ignore) setData(result);
-  });
-
-  return () => {
-    ignore = true;
-  };
+  const controller = new AbortController();
+  fetchData(id, { signal: controller.signal }).then(setData).catch(() => {});
+  return () => controller.abort();
 }, [id]);
 ```
 
@@ -76,15 +66,18 @@ flowchart LR
   S2 -->|"组件卸载"| C2["执行 cleanup(v2)"]
 ```
 
+- 配对规则: 每次 setup 后，依赖变化或卸载时调对应 cleanup;
 - 首次挂载: 提交后运行初始闭包的 setup;
-- 依赖更新: 先运行上一次闭包的 cleanup 撤销旧同步，再运行新闭包的 setup;
-- 组件卸载: 执行最后一次 setup 返回的 cleanup，彻底释放外部资源;
-- StrictMode: 开发期挂载时会额外执行一次 `setup → cleanup → setup`，暴露未清理的泄漏;
+- 依赖更新: 先跑旧 cleanup 再跑新 setup;
+- 卸载: 执行最后 setup 的 cleanup 释放资源;
+- 闭包: setup 与 cleanup 捕获同一轮渲染值，无需读新 props;
+- StrictMode: 开发期额外 `setup→cleanup→setup`，暴露泄漏;
 
 ## 何时不该用 Effect？
 
-- 派生 state: 能直接由现有 props/state 算出的值，在渲染期间直接计算（必要时用 `useMemo`）;
-- 用户交互: 点击、提交表单等由特定事件触发的动作，直接写在事件处理函数中;
-- 跨组件通知: 表单提交后发请求属于事件逻辑，不要先 `setState` 再靠 Effect 监听触发;
-- 数据获取: 生产应用优先用框架数据加载器或缓存库（如 React Query），减少手写竞态与缓存;
-- 惰性初始化: 只算一次的初始 state 直接传初始化函数给 `useState(() => compute())`;
+- 派生与初始化: 渲染期算派生值，初始 state 传函数，不用 Effect;
+- 用户交互: 点击、提交表单等动作直接写在事件处理函数中;
+- 跨组件通知: 子通知父用回调，不要 setState 后再靠 Effect;
+- 链式更新: 多个 state 相互依赖优先合并或改 reducer;
+- 数据获取: 生产优先框架加载器或 React Query，减少竞态;
+- 判断: 只在需外部同步时用 Effect，其余放渲染或事件;

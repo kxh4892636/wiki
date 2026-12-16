@@ -14,19 +14,19 @@ anki: true
 
 ## Webpack 用在哪些场景？
 
-- 应用打包: 把成千上万个模块合并成少量浏览器可加载的文件;
-- 资源处理: 用 Loader 统一处理 TS、CSS、图片、字体等非 JS 资源;
-- 代码分割: 按入口或动态 `import()` 拆包，首屏只加载必要代码;
-- 开发体验: dev server 提供 HMR，改一个文件不必整页刷新;
-- 库构建: 输出 ESM、CJS、UMD 多种格式供不同宿主环境使用;
-- 适用边界: 纯静态站点或小型库用 esbuild、Vite 更轻便;
+- 应用打包: 把海量模块合并成少量浏览器可加载文件;
+- 资源处理: Loader 统一处理 TS、CSS、图片、字体等非 JS 资源;
+- 分割: 按入口或动态 import() 拆包, 首屏按需加载;
+- 开发体验: dev server 提供 HMR, 改一个文件不必整页刷新;
+- 库构建: 输出 ESM、CJS、UMD 多格式;
+- 边界: 静态站或小库用 esbuild、Vite; 重定制与存量选 Webpack;
 
 ## 基础原理是什么？
 
-- 一切皆模块: JS、CSS、图片先经 Loader 转成模块，再统一纳入依赖图;
-- 递归解析: 从入口出发，解析 AST 收集 `import`/`require` 并递归构建子模块;
-- 分块封装: 按入口、动态导入与 `splitChunks` 策略把 Module 聚合成 Chunk;
-- 运行时输出: 用模板包裹 Chunk 生成最终 Asset，靠 `__webpack_require__` 在浏览器加载;
+- 模块化: JS/CSS/图片经 Loader 转模块纳入依赖图;
+- 递归: 从入口解析 AST 收集 import/require, 建立子模块;
+- 分块: 按入口、动态 import 与 splitChunks 聚成 Chunk;
+- 输出: 模板包 Chunk 成 Asset, 浏览器靠 webpack_require 加载;
 
 ```text
 入口 → Loader 转换 → AST 解析依赖 → 依赖图（Module）
@@ -43,11 +43,12 @@ flowchart LR
   E --> D["结束: done 输出 stats"]
 ```
 
-- 初始化: 合并配置文件与 CLI 参数，创建全局唯一 `Compiler` 并注册所有插件;
-- 编译: 触发 `make` 钩子创建本次 `Compilation`，从入口递归调用 Loader 与 AST 解析构建 Module;
-- 生成: 进入 `seal` 阶段，将 Module 组装为 Chunk，执行 Tree shaking、代码分割与内容哈希计算;
-- 输出: `emit` 阶段把最终生成的 Asset 写入 `output.path`，完成后触发 `done` 输出统计;
-- 核心钩子序: `beforeRun → run → compile → make → seal → emit → done`;
+- 初始化: 合并配置与 CLI 参数, 建 Compiler 并注册所有插件;
+- 编译: make 建 Compilation, 入口起 Loader 与 AST 构建 Module;
+- 生成: seal 组装 Chunk, 跑 Tree shaking、代码分割与内容哈希;
+- 输出: emit 写 Asset 到 output.path, 完成后 done 输出 stats;
+- 钩子: beforeRun→run→compile→make→seal→emit→done;
+- 排障: 产物异常看 --profile --json 与 stats 模块归属, 再查 Loader/插件;
 
 ## Loader 和 Plugin 有什么区别？
 
@@ -58,26 +59,14 @@ flowchart LR
 | 介入时机 | 模块加载并转换源码时 | 任意 `Compiler` / `Compilation` 钩子 |
 | 常见例子 | `babel-loader`、`css-loader` | `HtmlWebpackPlugin`、`DefinePlugin` |
 
-- 执行顺序: 同规则下多个 Loader 从右到左、从下到上链式串行执行;
-- 事件机制: Plugin 基于 Tapable 事件流，支持同步、异步串行与异步并行钩子;
-- 典型能力: 可在 `compilation` 增删模块，或在 `emit` 阶段直接改写输出文件;
-
-```js
-class BannerPlugin {
-  apply(compiler) {
-    compiler.hooks.emit.tap("Banner", (compilation) => {
-      for (const file of Object.keys(compilation.assets)) {
-        console.log("emit", file);
-      }
-    });
-  }
-}
-```
+- 顺序: 同规则 Loader 从右到左、从下到上串行;
+- 事件: Plugin 基于 Tapable 事件流, 支持同步、异步串行与并行钩子;
+- 能力: 可在 compilation 增删模块, 或在 emit 阶段改写输出;
 
 ## Tree shaking 依赖什么条件？
 
-- ESM 静态结构: 必须使用静态 `import`/`export`，才能在编译期确定哪些导出被引用;
-- CJS 局限: `require` 是运行时动态行为，打包器无法安全判断未使用的导出;
-- sideEffects 标记: 在 `package.json` 声明无副作用，打包器才敢整模块丢弃;
-- 生产优化: `production` 模式下先经 `usedExports` 标记死代码，再由压缩器（如 Terser）删除;
-- 误删防范: CSS 导入或全局 polyfill 属于有副作用模块，需在 `sideEffects` 中显式保留;
+- ESM: 必须用静态 import/export, 编译期才能确定哪些导出被引用;
+- CJS 局限: require 是运行时行为, 打包器无法安全判断未用导出;
+- sideEffects: package.json 声明无副作用, 打包器才敢整模块丢弃;
+- 生产: production 下 usedExports 标记死代码, 再由 Terser 删除;
+- 误删: CSS 导入或全局 polyfill 有副作用, 需 sideEffects 显式保留;

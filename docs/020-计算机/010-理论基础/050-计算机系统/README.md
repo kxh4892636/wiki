@@ -12,4 +12,4 @@
 - [select-poll-epoll与IO模型](./010-select-poll-epoll与IO模型.md)
 - [锁与同步原语](./011-锁与同步原语.md)
 - [Linux常用命令与排查](./012-Linux常用命令与排查.md)
-- [LVS三种模式](./013-LVS三种模式.md)
+- [术语索引：LVS 三种模式](./013-LVS三种模式术语索引.md)

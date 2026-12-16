@@ -21,24 +21,12 @@ keepalive:
 TCP 握手 → 请求 1 → 响应 1 → 请求 2 → 响应 2 → ... → 关闭
 ```
 
-- 连接复用: 在同一条 TCP 连接上串行发送多次 HTTP 请求与响应，不每次重建连接;
-- 核心收益: 省去重复 TCP 三次握手、TLS 握手与慢启动过程，显著降低延迟与 CPU 开销;
-- 版本差异: HTTP/1.1 默认开启持久连接，HTTP/1.0 需显式携带 `Connection: keep-alive`;
-- 边界识别: 复用连接必须靠 `Content-Length` 或 `Transfer-Encoding: chunked` 确定每个报文何时结束;
-- 关闭机制: 任一方发送 `Connection: close` 或超过服务端 `Keep-Alive` 空闲超时即断开连接;
-
-```http
-GET /index.html HTTP/1.1
-Host: example.com
-Connection: keep-alive
-
-HTTP/1.1 200 OK
-Content-Length: 5
-Connection: keep-alive
-Keep-Alive: timeout=5, max=100
-
-hello
-```
+- 连接复用: 同一条 TCP 连接串行发多次 HTTP 请求与响应;
+- 核心收益: 省去重复 TCP/TLS 握手与慢启动，降低延迟与 CPU;
+- 版本差异: HTTP/1.1 默认开启，HTTP/1.0 需显式 `Connection`;
+- 边界识别: 靠 `Content-Length` 或 chunked 确定每个报文何时结束;
+- 关闭机制: 任一方发 `Connection: close` 或超过服务端空闲超时;
+- 重要风险: 残留未读完的响应体会污染后续请求，必须读完或断开;
 
 ## keepalive 的使用场景有哪些？
 
@@ -49,9 +37,11 @@ hello
 | 低频一次性请求 | 否 | 空闲连接长期挂起会白占服务端内存与句柄 |
 | 需严格隔离的长耗时任务 | 否 | 串行复用容易被前序慢请求阻塞 |
 
-- 浏览器限制: 浏览器对同源并发 TCP 连接数有限制（通常 6 条），复用连接可提升吞吐;
-- 队头阻塞: HTTP/1.1 长连接仍需按序收发响应，HTTP/2 通过帧级多路复用彻底解决;
-- 超时协调: 服务端应设合理 `idle timeout` 清理空闲连接，且代理超时需与上游保持一致避免竞态断连;
+- 浏览器限制: 同源并发连接数有限（约 6 条），复用可提升吞吐;
+- 队头阻塞: HTTP/1.1 按序收发，HTTP/2 用多路复用解决;
+- 超时协调: 服务端、代理与负载均衡空闲超时要错开留余量;
+- 失配后果: 一方先关、另一方复用连接会报 502 或 EOF;
+- 重试边界: 复用死连接只应对幂等或可安全重试的请求自动重试;
 
 ## HTTP 报文由哪几部分组成？
 
@@ -63,43 +53,31 @@ hello
 报文主体 (可选)
 ```
 
-| 部分 | 请求报文 | 响应报文 |
-| --- | --- | --- |
-| 起始行 | 方法 + 请求目标 + 协议版本 | 协议版本 + 状态码 + 原因短语 |
-| 首部字段 | 若干 `Key: Value` 键值对 | 若干 `Key: Value` 键值对 |
-| 空行 | 标记首部结束、主体开始 | 标记首部结束、主体开始 |
-| 报文主体 | 提交的数据，GET 通常为空 | 返回的资源内容，204/304 为空 |
-
-```http
-POST /api/users HTTP/1.1
-Host: example.com
-Content-Type: application/json
-Content-Length: 27
-
-{"name":"alice","age":18}
-```
+- 起始行: 请求为方法 + 目标 + 版本，响应为版本 + 状态码;
+- 首部字段: 若干 `Key: Value` 键值对，携带元数据;
+- 空行: CRLF 标记首部结束、主体开始;
+- 报文主体: GET 通常为空，204/304 响应也为空;
+- 解析约束: 头部不能有未转义换行，否则可能被头部注入;
 
 ## 首部字段如何分类？
 
 | 类别 | 作用 | 示例 |
 | --- | --- | --- |
 | 通用首部 | 请求与响应均可用 | `Cache-Control`、`Connection`、`Date` |
-| 请求首部 | 说明客户端能力与请求条件 | `Host`、`Accept`、`User-Agent`、`Cookie` |
-| 响应首部 | 说明服务端信息与重定向等 | `Server`、`Set-Cookie`、`Location`、`ETag` |
-| 实体首部 | 描述报文主体的格式与长度 | `Content-Type`、`Content-Length`、`Content-Encoding` |
+| 请求首部 | 客户端能力与请求条件 | `Host`、`Accept`、`User-Agent`、`Cookie` |
+| 响应首部 | 服务端信息与响应控制 | `Server`、`Set-Cookie`、`Location`、`ETag` |
+| 实体首部 | 主体格式与长度 | `Content-Type`、`Content-Length`、`Content-Encoding` |
 
-- 端到端首部: 必须透传给最终接收方，如 `Cache-Control`、`Content-Type`;
-- 逐跳首部: 只对当前单跳链路有效，代理转发时必须剔除，如 `Connection`、`Keep-Alive`、`Transfer-Encoding`;
+- 端到端首部: 必须透传给最终接收方，如 `Cache-Control`;
+- 逐跳首部: 只对当前单跳有效，代理转发时必须剔除;
+- 代理场景: 混淆端到端与逐跳会引发缓存或认证问题;
+- 扩展性: 未知首部通常应保留透传，丢弃可能破坏功能;
 
 ## 常见首部字段有哪些？
 
-| 字段 | 方向 | 作用 |
-| --- | --- | --- |
-| `Host` | 请求 | 指定目标主机域名，HTTP/1.1 必填（支撑虚拟主机） |
-| `Connection` | 双方 | 控制连接保持或关闭，并列出逐跳首部 |
-| `Content-Type` | 双方 | 标明主体的媒体类型与字符集 |
-| `Content-Length` | 双方 | 标明主体精确字节长度 |
-| `Transfer-Encoding` | 响应 | 标明传输编码，如 `chunked` 分块传输 |
-| `Cache-Control` | 双方 | 控制浏览器与代理的强缓存策略 |
-| `Cookie` / `Set-Cookie` | 请求/响应 | 携带与下发客户端会话状态 |
-| `ETag` / `Location` | 响应 | 分别标识资源版本与重定向目标地址 |
+- Host: HTTP/1.1 必填，支撑虚拟主机，错填会路由到错误站点;
+- Connection: 控制连接保持或关闭，并列出逐跳首部;
+- 报文边界: `Content-Length` 与 `Transfer-Encoding` 冲突可能引发请求走私;
+- 缓存: `Cache-Control` 与 ETag 降低带宽，但要关注一致性;
+- Cookie: 会话放客户端，用 HttpOnly、Secure、SameSite 防 XSS/CSRF;
+- Content-Type: 解析 JSON 或表单前必须校验媒体类型与字符集;

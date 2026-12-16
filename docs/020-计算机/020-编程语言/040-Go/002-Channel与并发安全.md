@@ -20,18 +20,11 @@ anki: true
 | 有缓冲 | `make(chan T, n)` | 缓冲区未满 | 先入环形缓冲，异步解耦 |
 | nil channel | `var ch chan T` | 永远阻塞 | 收发永久阻塞，关闭 panic |
 
-```go
-unbuffered := make(chan int)
-buffered := make(chan int, 2)
-
-buffered <- 1 // 缓冲未满，直接写入环形队列不阻塞
-buffered <- 2
-fmt.Println(<-buffered, <-buffered)
-```
-
-- 交接机制: 无缓冲 channel 缓冲区长度为 0，发送者直接把值拷给接收者或挂起;
-- 阻塞条件: 有缓冲 channel 满时发送阻塞、空时接收阻塞;
-- 关闭行为: 关闭后仍可读出残余缓冲值，读完返回零值与 `ok == false`，再发或重复关会 panic;
+- 交接: 无缓冲长度为 0, 发送者直接把值拷给接收者或挂起;
+- 阻塞: 有缓冲满时发送阻塞、空时接收阻塞;
+- 容量: 缓冲用于解耦削峰, 非并发上限, 需配背压或丢弃;
+- 关闭: 关闭后仍可读残余值, 读完返零值与 ok=false; 再发或重复关 panic;
+- 死锁: 全部阻塞且无外部唤醒, 报 all goroutines are asleep;
 
 ## channel 如何保证线程安全？
 
@@ -42,37 +35,20 @@ fmt.Println(<-buffered, <-buffered)
 | happens-before 语义 | 发送完成先于对应接收完成，保证内存可见性 |
 | 直接拷贝优化 | 接收者已在等待时，持锁直接写入目标栈跳过缓冲 |
 
-```go
-ch := make(chan int)
-go func() { ch <- 1 }()
-fmt.Println(<-ch) // 内部加锁并建立 happens-before 同步
-```
-
-- 实现原理: channel 底层 `hchan` 自带一把互斥锁，所有发送、接收与关闭都先加锁再改队列;
-- 安全边界: channel 只保证“传递值”这一步并发安全，多发多收不会丢值或重复消费;
-- 指针风险: 传递指针后若发送方继续修改同一对象，仍会与接收方产生数据竞争;
-- 关闭约定: 应由发送方或统一协调者关闭，避免与并发发送冲突触发 panic;
+- 原理: 底层 hchan 自带互斥锁, 发送、接收、关闭都先加锁再改队列;
+- 边界: channel 只保证传值安全, 多发多收不丢不重;
+- 指针风险: 发送方继续改同一对象, 仍会与接收方竞争;
+- 关闭: 由发送方或协调者关闭, 防并发发送 panic;
+- 非阻塞: select + default 做尝试, time.After 或 context 做超时;
 
 ## map 是线程安全的吗？
 
-- 并发风险: 原生 map 非线程安全，并发读写会触发运行时 `fatal error` 且无法用 `recover` 捕获;
-- 方案一: 用 `sync.Mutex` 或 `sync.RWMutex` 保护整张 map，通用且实现简单;
-- 方案二: 用 `sync.Map`，内部以只读 `read` 表加可写 `dirty` 表分离，适合读多写少或键稳定场景;
-- 方案三: 分片锁按 key 哈希拆成多张子 map 各自加锁，适合高并发写入降低锁竞争;
-- 竞态检测: `go test -race ./...` 可在测试期捕获已执行路径上的数据竞争;
-
-```go
-var (
-    mu sync.RWMutex
-    m  = map[string]int{}
-)
-
-func Get(k string) int {
-    mu.RLock()
-    defer mu.RUnlock()
-    return m[k]
-}
-```
+- 并发风险: 原生 map 并发读写触发 fatal error, recover 不住;
+- 方案一: sync.Mutex 或 RWMutex 保护整张 map, 通用简单;
+- 方案二: sync.Map 只读表加紧写表, 适合读多写少;
+- 方案三: 分片锁按 key 哈希拆多张子 map 各自加锁, 降低锁竞争;
+- 取舍: 多数场景优先互斥锁, 再按基准测试决定是否分片;
+- 检测: go test -race ./... 捕获已执行路径的竞争, 覆盖不到未跑路径;
 
 ## goroutine 之间有哪些通信方式？
 
@@ -84,5 +60,5 @@ func Get(k string) int {
 | context | 跨调用链传递取消与超时 | 请求超时、级联退出 |
 | WaitGroup | 等待一组 goroutine 结束 | 并发子任务汇聚 |
 
-- 设计原则: 优先用 channel 传递数据所有权（通过通信共享内存），而非裸共享变量;
-- 选型边界: 高频读写纯共享状态时，Mutex 或 atomic 比 channel 更直接且开销更低;
+- 原则: 优先用 channel 传数据所有权, 减少共享可变状态;
+- 选型边界: 高频读写纯共享状态时, Mutex 或 atomic 更直接更低开销;

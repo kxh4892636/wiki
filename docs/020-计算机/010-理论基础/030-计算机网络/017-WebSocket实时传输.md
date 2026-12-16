@@ -19,54 +19,31 @@ anki: true
 | SSE | 服务端单向推 | HTTP | 基于文本流、天然自动重连，适合通知、行情与 AI 流式输出 |
 | WebSocket | 全双工双向 | 独立协议（借 HTTP 握手） | 单条 TCP 长期双向收发、首部极小，适合聊天、协同与游戏 |
 
-- 轮询代价: 每次拉取都附带完整 HTTP 请求头，高并发下服务端压力大;
-- 选型原则: 仅需服务端单向推送优先考虑轻量的 SSE，需要双向高频低延迟交互选 WebSocket;
+- 轮询代价: 每次带完整 HTTP 头，高并发下服务端压力大;
+- 选型: 单向推送选 SSE，双向高频选 WebSocket，低频轮询即可;
+- 边界: WebSocket 建连后不再是 HTTP，代理、鉴权需额外处理;
 
 ## 握手是怎么完成的？
 
-```http
-GET /chat HTTP/1.1
-Host: example.com
-Upgrade: websocket
-Connection: Upgrade
-Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==
-Sec-WebSocket-Version: 13
-```
-
-```http
-HTTP/1.1 101 Switching Protocols
-Upgrade: websocket
-Connection: Upgrade
-Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
-```
-
-- 借 HTTP 升级: 握手复用了 HTTP 报文与 80/443 端口，便于穿透防火墙和既有代理;
-- 协议切换: 服务端返回 `101` 后，同一条 TCP 连接立即切换为二进制帧协议，不再走 HTTP;
-- 配对校验: 服务端将 `Sec-WebSocket-Key` 拼接固定 GUID 后做 SHA-1 再 Base64 返回 `Sec-WebSocket-Accept`，客户端核对一致才完成建连;
-
-```text
-accept = base64(sha1(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
-```
+- 请求: 客户端发 `GET` 并带 `Upgrade`、`Connection: Upgrade` 头;
+- 握手头: 携带随机 `Sec-WebSocket-Key` 与版本 `13`;
+- 校验: 服务端用 Key 拼 GUID 做 SHA-1 返回 `Sec-WebSocket-Accept`;
+- 切换: 返回 `101 Switching Protocols` 后复用同一 TCP 切为帧协议;
+- 复用: 借 80/443 与既有代理链路，便于穿透防火墙;
+- 安全: 服务端要在升级前校验登录态与 `Origin`，防跨站劫持;
 
 ## 数据帧里有什么？
 
-| 字段 | 作用 |
-| --- | --- |
-| `FIN` | 标记是否为当前完整消息的最后一帧 |
-| `opcode` | 标识帧类型：文本、二进制、续传帧、`ping`、`pong`、`close` |
-| `MASK` | 标记是否掩码，规范要求客户端发的帧必须置 1 |
-| `payload len` | 载荷长度（7 位，超长时扩展为 16 位或 64 位） |
-| `mask key` | 4 字节随机掩码密钥（仅客户端帧携带） |
-| `payload` | 实际业务数据，传输时按掩码逐字节异或 |
-
-- 轻量低开销: 建连后每帧首部最少仅 2~6 字节，远小于 HTTP 文本首部;
-- 消息分片: 大消息可拆成多帧传输，首帧带类型 `opcode`，后续帧用续传类型直至 `FIN = 1`;
-- 客户端掩码: 防止恶意脚本构造伪造 HTTP 载荷污染老旧中间缓存代理，服务端发回的帧无需掩码;
-- 控制帧: `ping`/`pong` 用于保活探测，`close` 携带关闭状态码与原因;
+- 结构: FIN、opcode、掩码、长度与载荷，首部仅 2~6 字节;
+- 分片: 首帧带 opcode，后续为续传帧，`FIN = 1` 表示消息结束;
+- 掩码: 客户端帧必须掩码，防伪造 HTTP 载荷污染代理;
+- 控制帧: `ping`/`pong` 保活，`close` 带状态码与原因;
+- 边界: 业务消息边界要按 FIN 与 opcode 自行重组;
 
 ## 连接怎么维护？
 
-- 心跳保活: 客户端或服务端定时发 `ping` 帧，超时未收到 `pong` 即判定死连接;
-- 断线重连: 异常断开后采用指数退避加抖动重连，并在重连后按消息序号补拉漏掉的数据;
-- 反向代理配置: Nginx 等网关需显式转发 `Upgrade` 与 `Connection` 头，并放宽空闲读超时;
-- 优雅关闭: 主动方先发 `close` 控制帧，等对端回 `close` 帧确认后再关闭底层 TCP 连接;
+- 心跳: 定时 `ping`，超时未收 `pong` 即判死连接;
+- 重连: 指数退避加抖动重连，按消息序号补拉漏数据;
+- 代理: Nginx 需转发 `Upgrade` 头，并放宽空闲读超时;
+- 关闭: 先发 `close` 等对端回 `close` 再关 TCP;
+- 扩展: 长连接粘单实例，多实例用 Redis 或消息队列广播;

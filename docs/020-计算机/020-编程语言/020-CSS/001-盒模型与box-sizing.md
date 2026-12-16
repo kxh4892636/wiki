@@ -28,21 +28,21 @@ anki: true
 +-----------------------------+
 ```
 
-- 四层由内到外: content → padding → border → margin;
-- 背景范围: 背景默认铺到 border box (可由 `background-clip` 调整), margin 永远透明;
-- 默认宽高: `width`/`height` 默认只量 content box, 加 padding 和 border 会撑大盒子;
-- 总占位: 等于 content + padding + border + margin, 常规流中相邻 margin 还会合并;
-- 内联元素例外: 竖直方向的 padding 与 margin 不推开行盒;
-- 规范: 四层盒子的原始定义见 [CSS Box Model](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_box_model);
+- 四层: content、padding、border、margin;
+- 宽高: `width`/`height` 默认只算内容区，padding/border 撑大;
+- 背景: 默认铺到 border box，可调 `background-clip`;
+- margin: 永远透明，常规流中相邻 margin 会合并;
+- 总占位: 四层相加; 内联元素竖直 padding/margin 不推行盒但背景溢出;
+- 规范: 见 [CSS Box Model](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_box_model); DevTools 盒模型图看各层;
 
 ## 标准盒模型与怪异盒模型有什么区别？
 
 | 项 | 标准盒模型 (`content-box`) | 怪异/替代盒模型 (`border-box`) |
 | --- | --- | --- |
-| width 的含义 | 内容区宽度 | 边框外沿宽度 |
+| width 含义 | 内容区宽度 | 边框外沿宽度 |
 | 加 padding 后 | 盒子总宽变大 | 内容区被压缩 |
-| 可见总宽 | width + padding + border | 等于 width (未超限时) |
-| 默认值 | 是 | 否, 需显式设置 |
+| 可见总宽 | width + padding + border | 等于 width（未超限时） |
+| 默认值 | 是 | 否，需显式设置 |
 | 适用 | 历史兼容默认值 | 尺寸可控的组件与栅格开发 |
 
 ```css
@@ -53,34 +53,20 @@ anki: true
 /* 实际总宽 100px, 内容区 76px */
 ```
 
-- 计算口径: border-box 下内容宽 = width - 左右 padding - 左右 border;
-- 内容区下限: padding 与 border 之和超过 width 时, 内容区压到 0, 盒子总宽会被撑大到二者之和;
-
-## box-sizing 的使用场景是什么？
-
-- 全局重置: `:root` 设 `border-box`, 后代用 `inherit`, 伪元素一并覆盖;
-- 百分比栅格: 50% 宽的两列各加 padding 也不会溢出容器;
-- 表单控件: input 加 padding 后宽度仍等于设定值, 多控件容易对齐;
-- 组件尺寸: 卡片、按钮的宽高是外部约定, 内部留白不该破坏它;
-- 避免混用: 只给个别元素设会让两种模型共存, 一处漏写就错位;
-
-```css
-:root { box-sizing: border-box; }
-*, ::before, ::after { box-sizing: inherit; }
-```
-
-- 选 `inherit` 而不是直接写 `border-box`: 局部想改回 `content-box` 时只需改一处;
+- 计算: border-box 内容宽 = width 减内边距与边框;
+- 下限: padding+border 超 width 时内容区为 0，总宽撑到两者之和;
+- 取舍: border-box 让 width 等于可见宽度，组件更可控;
+- 注意: `box-sizing` 只改 width/height 层，不改百分比基准;
 
 ## 尺寸与百分比怎么算？
 
-- `width` 百分比: 相对 containing block 的 inline size;
-- `padding` 百分比: 四个方向都取父元素 inline size, 与高度无关;
-- `margin` 百分比: 同样取父元素 inline size, 常被误以为取高度;
-- `min-`/`max-` 约束: 优先于 `width` 生效, 把尺寸夹到区间内;
-- 混合单位: `calc(100% - 24px)` 让定宽与流式共存;
-
-- 与 box-sizing 关系: `border-box` 只改变 width 覆盖的层, 不改变百分比参照基准;
+- `padding` 百分比: 四向取父 inline size，top 也按宽算;
+- `margin` 百分比: 同样取父 inline size，不是高度;
+- `width` 百分比: 相对包含块的 inline size;
+- 约束: min-/max- 优先夹区间; `calc(100% - 24px)` 混合流式;
 
 ```css
 .side { width: calc(100% - 240px); padding: 4%; }
 ```
+
+- 验证: DevTools computed 核对百分比，注意父 padding/滚动条;

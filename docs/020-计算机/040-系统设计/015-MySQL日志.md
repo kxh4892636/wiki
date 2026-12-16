@@ -19,31 +19,31 @@ anki: true
 | undo log | InnoDB | 行的旧版本与反向逻辑操作 | 事务回滚、MVCC 版本链 |
 | binlog | Server 层 | 语句或行级逻辑变更事件 | 主从复制、时间点恢复 (PITR)、订阅审计 |
 
-- 归属差异: redo 与 undo 属于 InnoDB 引擎, binlog 属于 Server 层, 所有引擎共用;
-- 写入特点: redo 循环写、空间固定复用, binlog 追加写、写满切新文件;
-- 分工口诀: redo 保已提交不丢, undo 保未提交可撤, binlog 保历史变更可重放; 崩溃恢复就是用 redo 补已提交的页, 用 undo 撤未提交的事务;
+- 归属: redo、undo 属 InnoDB, binlog 属 Server 层供所有引擎共用;
+- 写入特点: redo 循环写固定复用, binlog 追加写满切新文件;
+- 分工: redo 保已提交, undo 保未提交, binlog 保变更可重放;
 
 ## redo log 为什么能保证持久性？
 
-- WAL 机制: 先顺序写日志再异步刷数据页, 修改缓冲池脏页前先顺序追加 redo, 把随机写盘转成顺序写盘;
-- 循环复用: 日志文件环形写入, 脏页刷盘后推进检查点 (checkpoint), 之前日志即可覆盖;
-- 刷盘策略: `innodb_flush_log_at_trx_commit` 设为 1 每次提交刷盘最安全, 0 或 2 用吞吐换可能丢 1 秒;
-- 崩溃恢复: 实例重启时重放检查点之后的 redo 记录, 把已提交但未刷盘的数据页补齐;
-- 版本与手册: 8.0.30 起改由 `innodb_redo_log_capacity` 统一管理容量, 详见 [redo 日志](https://dev.mysql.com/doc/refman/8.0/en/innodb-redo-log.html);
+- WAL 机制: 先顺序追加 redo 再异步刷脏页, 把随机写转成顺序写;
+- 循环复用: 环形写入, 脏页刷盘后推进检查点, 旧日志可覆盖;
+- 刷盘策略: `innodb_flush_log_at_trx_commit=1` 最安全, 0 或 2 换吞吐;
+- 崩溃恢复: 重启重放检查点后的 redo, 补齐已提交未刷盘的数据页;
+- 手册: 详见 [redo 日志](https://dev.mysql.com/doc/refman/8.0/en/innodb-redo-log.html);
 
 ## undo log 有什么用？
 
-- 原子回滚: 事务失败或执行 `ROLLBACK` 时, 按 undo 记录执行逆操作恢复原值;
-- 版本链: 每行隐藏指针 `DB_ROLL_PTR` 串联历史 undo, 供 MVCC 快照读重建可见版本;
-- 延迟清理: 事务提交后不能立刻删 undo, 要等不再有活跃 ReadView 依赖时由 purge 线程回收;
-- 长事务风险: 长事务滞留旧快照会阻止 purge 回收, 导致 undo 表空间持续膨胀, 详见 [undo 日志](https://dev.mysql.com/doc/refman/8.0/en/innodb-undo-logs.html);
+- 原子回滚: 事务失败或 `ROLLBACK` 时按 undo 逆操作恢复原值;
+- 版本链: `DB_ROLL_PTR` 串联历史 undo, 供 MVCC 重建可见版本;
+- 延迟清理: 提交后等无活跃 ReadView 时由 purge 线程回收;
+- 长事务风险: 滞留旧快照阻止 purge, 导致 undo 表空间膨胀, 见 [文档](https://dev.mysql.com/doc/refman/8.0/en/innodb-undo-logs.html);
 
 ## binlog 记什么，有哪几种格式？
 
 - 记录粒度: 以事务为边界在提交时整体写入, 未提交事务不进 binlog;
-- 三种格式: `STATEMENT` 记 SQL 体积小但 `NOW()`/`UUID()` 可能主从不一致; `ROW` 记行前后镜像最安全但体积大; `MIXED` 自动切换;
-- 刷盘控制: `sync_binlog=1` 每次提交强制同步落盘, 与 `innodb_flush_log_at_trx_commit=1` 并称双 1 最安全配置;
-- 使用场景: 主从复制数据同步、备份加 binlog 按时间点恢复 (PITR)、Canal 订阅同步缓存或搜索, 见 [二进制日志](https://dev.mysql.com/doc/refman/8.0/en/binary-log.html);
+- 格式: `STATEMENT` 体积小但可能主从不一致, `ROW` 安全但大, `MIXED` 自动切;
+- 刷盘控制: `sync_binlog=1` 提交即落盘, 与 redo 双 1 最安全;
+- 使用场景: 主从复制、时间点恢复、Canal 订阅, 见 [二进制日志](https://dev.mysql.com/doc/refman/8.0/en/binary-log.html);
 
 ## 两阶段提交怎么走？
 
@@ -59,7 +59,7 @@ sequenceDiagram
     S-->>C: 返回成功
 ```
 
-- 为什么需要: 两阶段提交让 redo log 与 binlog 的提交状态保持一致; redo 属引擎层、binlog 属 Server 层, 若分开写且中途崩溃, 主库数据与 binlog 就会错位;
-- 崩在写 binlog 前: 重启见 redo 处于 `prepared` 且 binlog 缺失该事务, 直接用 undo 回滚;
-- 崩在写 binlog 后: 重启见 redo 处于 `prepared` 且 binlog 完整包含该事务, 直接补提交;
-- 最终效果: 无论崩溃发生在哪一步, 主库恢复结果与从库按 binlog 重放的结果完全一致;
+- 为什么需要: 让 redo 与 binlog 状态一致, 分开写崩溃会主从错位;
+- 写 binlog 前崩溃: redo `prepared` 且 binlog 缺失, 用 undo 回滚;
+- 写 binlog 后崩溃: redo `prepared` 且 binlog 完整, 直接补提交;
+- 最终效果: 主库恢复结果与从库按 binlog 重放结果一致;
