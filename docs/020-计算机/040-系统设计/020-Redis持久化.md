@@ -24,12 +24,11 @@ anki: true
 - AOF 重写: 文件膨胀后由子进程扫描当前键值生成最小命令集，抵消覆盖与删除;
 - 重写缓冲: 重写期间新写入同时进旧 AOF 与重写缓冲，完成后合并避免丢写;
 
-## 7.0 的多部分 AOF 长什么样？
+## 混合持久化与多部分 AOF 带来什么代价？
 
-- 组成: base 基准、incr 增量与 manifest 清单，重启按清单顺序载入;
-- 拆分价值: 重写不再维护庞大缓冲区与单文件覆盖，降低内存与磁盘 IO 波动;
-- 混合持久化: 开 `aof-use-rdb-preamble` 后 base 用 RDB，加载快且丢数据少;
-- 运维代价: 备份、迁移与恢复要按整个目录处理，详见 [Redis 持久化文档](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/);
+- 混合持久化: 开 `aof-use-rdb-preamble` 后重写生成的 base 用 RDB，恢复快且丢数据少;
+- 多部分 AOF: 7.0 把 base、增量文件与 manifest 清单分开，重写无需复制大文件，降低 IO 波动;
+- 运维代价: 备份、迁移与恢复要按整个目录处理，具体形态查 [Redis 持久化文档](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/);
 
 ## RDB 与 AOF 怎么对比？
 

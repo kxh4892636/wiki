@@ -12,7 +12,7 @@ anki: true
 
 ## Effect 解决什么问题？
 
-- 定位: Effect 是连接外部系统的同步机制，不是钩子;
+- 定位: Effect 用于与外部系统同步，不是处理派生数据的通用生命周期钩子;
 - 同步对象: 连接、订阅、定时器、第三方控件等需创建销毁配对;
 - 结构: setup 建立连接并返回 cleanup，cleanup 撤销影响;
 - 语义: 依赖变化先清旧连接再建新连接，保持与状态一致;
@@ -30,7 +30,7 @@ useEffect(() => {
 
 | Hook | 执行时机 | 典型用途 |
 | --- | --- | --- |
-| `useInsertionEffect` | DOM 变更前同步执行 | CSS-in-JS 库动态注入样式标签 |
+| `useInsertionEffect` | DOM 提交阶段同步执行，早于 layout Effect | CSS-in-JS 库动态注入样式标签 |
 | `useLayoutEffect` | DOM 提交后、浏览器绘制前同步执行 | 测量布局尺寸、同步修正位置防闪烁 |
 | `useEffect` | 通常在浏览器绘制后异步执行 | 订阅、网络请求、日志与第三方同步 |
 

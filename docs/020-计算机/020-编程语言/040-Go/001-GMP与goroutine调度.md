@@ -25,9 +25,10 @@ anki: true
 | 全局队列 | 所有 P 共享 | 存放暂时没有归属的 G |
 
 - 并行度: GOMAXPROCS 决定 P 数量, 默认等于 CPU 核数;
-- 绑定: M 须绑 P 才能执行 Go 代码, P 是调度单位;
-- 复用: G 阻塞时 M 可释放 P 给其它 M, 不必每个 goroutine 配线程;
-- 线程: M 按需创建, 上限默认 10000, 空闲休眠;
+- 绑定: M 须绑 P 才能执行 Go 代码, P 承担调度与内存分配;
+- 复用: G 在 channel 或锁上阻塞时只挂起 G, M 留着 P 跑下一个;
+- 释放: M 陷入系统调用时才 handoff, 把 P 交给其它 M;
+- 线程上限: M 按需创建、默认上限 10000, 阻塞 syscall 过多会先耗尽线程;
 
 ## 为什么要有 P？
 
@@ -54,16 +55,15 @@ flowchart LR
 
 ## 系统调用阻塞时发生了什么？
 
-- 阻塞: 线程陷入内核, 跑不了 Go 代码, 不该占 P;
-- handoff: sysmon 发现 syscall 超约 20µs, 把 P 交给空闲或新建 M;
+- 阻塞: 文件、cgo 等同步调用让线程陷入内核, 跑不了 Go 代码, 不该占 P;
+- handoff: sysmon 发现 syscall 超过约 20µs, 把 P 交给空闲或新建的 M;
 - 恢复: syscall 返回后找空闲 P, 找不到就把 G 放全局队列并休眠;
+- 判断: 网络 IO 走 netpoller 不占线程, 写成同步文件 IO 才吃线程;
 
 ```go
-go func() { os.Read(fd, buf) }() // 文件 IO 卡住线程，触发 handoff
+go func() { os.Read(fd, buf) }() // 同步文件 IO 卡住线程，触发 handoff
 go func() { conn.Read(buf) }()   // 网络 IO 走 netpoller，线程不卡
 ```
-
-- 判断: 文件、cgo 等同步调用占住 M; 网络 IO 走 netpoller 不占线程;
 
 ## 长循环不让出会怎样？
 
@@ -88,6 +88,7 @@ for { sum += f(i) }     // 有调用，函数序言处即可检查抢占标记
 
 - 优势: 创建切换开销小、内存低, 适合高并发 IO;
 - 使用代价: 共享内存仍需同步原语, 泄漏需管理生命周期;
+- 适用边界: CPU 密集靠 GOMAXPROCS 并行, 大量阻塞 syscall 仍会消耗线程;
 
 ## goroutine 会绑定内核线程吗？
 

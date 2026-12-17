@@ -15,17 +15,14 @@ anki: true
 ## HTTP 到底是不是无状态的？
 
 - 协议层: 每条请求独立，连接不要求复用;
-- 现实层: 登录、购物车、多步表单需关联前后请求;
-- 做法: 状态放 Cookie、Session 或 token，请求时带上;
+- 现实层: 登录、购物车、多步表单需关联前后请求，状态由应用放在 Cookie、Session 或 token 中随请求带上;
 - 边界: 状态是应用在协议上搭建的，协议本身不提供;
 
 ## Cookie 是怎么工作的？
 
-- 下发: 服务端 `Set-Cookie` 写入;
-- 回传: 同源请求自动带 `Cookie`，跨站默认不带，需 CORS 配合;
+- 下发与回传: 服务端 `Set-Cookie` 写入，同源请求自动带 `Cookie`，跨站默认不带需 CORS 配合;
 - 范围: 单条约 4KB，作用域由 `Domain`、`Path` 决定;
-- 属性: `HttpOnly` 防脚本，`Secure` 只走 HTTPS;
-- 其余: `SameSite` 限跨站，`Max-Age`/`Expires` 控过期;
+- 属性: `HttpOnly` 防脚本读取，`Secure` 只走 HTTPS，`SameSite` 限跨站，`Max-Age`/`Expires` 控过期;
 - 风险: XSS 可窃取、CSRF 可利用，属性与 HTTPS 是首要防线;
 
 ## Session 方案及与 Cookie 的关系与区别是什么？
@@ -38,12 +35,11 @@ anki: true
 
 ## JWT 的结构与校验是怎样的？
 
-- 结构: 三段 `header.payload.signature`，header 声明算法与类型;
-- payload: 放用户标识与 `sub`、`exp`、`iss`、`aud` 等声明，只编码不加密;
+- 结构: 三段 `header.payload.signature`，header 声明算法与类型，payload 只编码不加密;
 - 敏感边界: payload 明文可读，不能放密码等敏感数据;
 - 签名: 对 `header.payload` 用密钥或私钥签名防篡改;
 - 校验: 白名单验签防 `alg: none` 混淆，再核对 `exp`、`nbf`、`iss`、`aud`;
-- 结果与代价: 通过即信声明、不查会话；但默认难撤销，过期前一直有效;
+- 结果与代价: 通过即信声明、不查会话，但默认难撤销，过期前一直有效;
 
 ## Session 与 JWT 怎么选？
 
@@ -56,7 +52,6 @@ anki: true
 | 典型风险 | 会话固定、ID 泄露 | 载荷明文可读、算法混淆、存 localStorage 怕 XSS |
 
 - 选型: 单域强管控登录选 Session，跨服务鉴权与移动 API 常用短期 JWT;
-- 存放: JWT 放 `HttpOnly` Cookie 比 `localStorage` 更抗 XSS;
-- 代价: 放 Cookie 仍要处理 CSRF，二者不可偏废;
+- 存放: JWT 放 `HttpOnly` Cookie 比 `localStorage` 更抗 XSS，但仍要处理 CSRF;
 - 搭配: 短命 access token 配可撤销 refresh token，关键状态留服务端;
 - 不要做: 别用 JWT 存大量可变数据，它每次请求都上行;

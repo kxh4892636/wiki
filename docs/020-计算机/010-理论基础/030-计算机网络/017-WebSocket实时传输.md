@@ -25,19 +25,15 @@ anki: true
 
 ## 握手是怎么完成的？
 
-- 请求: 客户端发 `GET` 并带 `Upgrade`、`Connection: Upgrade` 头;
-- 握手头: 携带随机 `Sec-WebSocket-Key` 与版本 `13`;
-- 校验: 服务端用 Key 拼 GUID 做 SHA-1 返回 `Sec-WebSocket-Accept`;
-- 切换: 返回 `101 Switching Protocols` 后复用同一 TCP 切为帧协议;
+- 请求: 客户端发 `GET` 并带 `Upgrade`、`Connection: Upgrade` 与随机 `Sec-WebSocket-Key`;
+- 校验与切换: 服务端用 Key 拼 GUID 做 SHA-1 回 `Sec-WebSocket-Accept`，再回 `101 Switching Protocols` 后复用同一 TCP 切为帧协议;
 - 复用: 借 80/443 与既有代理链路，便于穿透防火墙;
 - 安全: 服务端要在升级前校验登录态与 `Origin`，防跨站劫持;
 
 ## 数据帧里有什么？
 
-- 结构: FIN、opcode、掩码、长度与载荷，首部仅 2~6 字节;
-- 分片: 首帧带 opcode，后续为续传帧，`FIN = 1` 表示消息结束;
-- 掩码: 客户端帧必须掩码，防伪造 HTTP 载荷污染代理;
-- 控制帧: `ping`/`pong` 保活，`close` 带状态码与原因;
+- 结构: FIN、opcode、掩码、长度与载荷，首部仅 2~6 字节；客户端帧必须掩码，防伪造 HTTP 载荷污染代理;
+- 分片与控制: 首帧带 opcode，后续为续传帧，`FIN = 1` 表示消息结束；`ping`/`pong` 保活，`close` 带状态码与原因;
 - 边界: 业务消息边界要按 FIN 与 opcode 自行重组;
 
 ## 连接怎么维护？
@@ -45,5 +41,4 @@ anki: true
 - 心跳: 定时 `ping`，超时未收 `pong` 即判死连接;
 - 重连: 指数退避加抖动重连，按消息序号补拉漏数据;
 - 代理: Nginx 需转发 `Upgrade` 头，并放宽空闲读超时;
-- 关闭: 先发 `close` 等对端回 `close` 再关 TCP;
-- 扩展: 长连接粘单实例，多实例用 Redis 或消息队列广播;
+- 关闭与扩展: 先发 `close` 等对端回 `close` 再关 TCP；长连接粘单实例，多实例用 Redis 或消息队列广播;

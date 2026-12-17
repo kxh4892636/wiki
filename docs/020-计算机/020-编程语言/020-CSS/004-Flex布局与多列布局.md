@@ -19,12 +19,11 @@ anki: true
 
 ![flex 容器: 主轴与交叉轴的起止点, 主尺寸与交叉尺寸](./images/flex-axes.jpg)
 
-- 轴与布局: 主轴/交叉轴垂直; `flex-direction` 定主轴，换行每行独立，见 [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_flexible_box_layout/Basic_concepts_of_flexbox);
-- 分配: 先按 `flex-basis` 定基准，再放大或收缩;
-- 收缩: 正剩余按 `flex-grow` 分，负溢出按 shrink×basis;
-- 对齐: `justify-content` 主轴，`align-items` 交叉轴;
-- 覆盖: `align-self` 单独覆盖某个 item;
-- 场景: 导航条、表单行、卡片列表、两栏三栏、垂直居中;
+- 轴与布局: 主轴与交叉轴垂直; `flex-direction` 定主轴，换行后每行独立，见 [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_flexible_box_layout/Basic_concepts_of_flexbox);
+- 分配: 先按 `flex-basis` 定基准，再按剩余空间放大或收缩;
+- 收缩: 正剩余按 `flex-grow` 分，负溢出按 `flex-shrink × basis` 收缩;
+- 对齐: `justify-content` 主轴，`align-items` 交叉轴，单个 item 可用 `align-self` 覆盖;
+- 场景: 导航条、表单行、卡片列表、两栏三栏与垂直居中;
 
 ```mermaid
 flowchart LR
@@ -38,11 +37,11 @@ flowchart LR
 
 ## flex 常用属性有哪些, flex: 1 1 0 是什么意思？
 
-- 容器: `display: flex` 建上下文，另有方向、换行、对齐、`gap`;
+- 容器: `display: flex` 建上下文，另有方向、换行、对齐与 `gap`;
 - item: `grow`、`shrink`、`basis`、`align-self`、`order`;
-- 书写顺序: `flex: grow shrink basis`; `1 1 0` 基准归零;
-- 常见坑: item 默认 `min-width: auto`，长文本需设 `min-width: 0`;
-- 间距: 现代浏览器支持 `gap`，无需负 margin 做项间距;
+- 书写顺序: `flex: grow shrink basis`；`1 1 0` 把基准归零，等分靠它;
+- 常见坑: item 默认 `min-width: auto`，长文本或省略号需设 `min-width: 0`;
+- 间距: 支持 `gap` 后用 gap 代替负 margin，少一层外层容器;
 
 | 简写 | 等价写法 | 效果 |
 | --- | --- | --- |
@@ -53,29 +52,23 @@ flowchart LR
 
 ## 如何用 flex 实现两栏布局？
 
-- 目标: 侧栏定宽，主区吃满剩余宽度;
-- 写法: 侧栏 `flex:0 0 240px`，主区 `flex:1` 加 `min-width:0`;
-- 方向: `order` 可调视觉顺序，但与键盘、读屏顺序不一致;
-- 变体: 两侧定宽加中间 `flex: 1` 就是三栏;
-- 等高: flex 默认拉伸 item，配 `min-height`;
-
-```css
-.layout { display: flex; gap: 8px; min-height: 100vh; }
-.side { flex: 0 0 240px; }
-.main { flex: 1; min-width: 0; }
-```
+- 目标: 侧栏定宽，主区吃满剩余宽度，两侧高度默认拉伸对齐;
+- 写法: 侧栏 `flex: 0 0 240px`，主区 `flex: 1` 加 `min-width: 0`;
+- 顺序: `order` 可调视觉顺序，但与键盘、读屏顺序不一致，优先改 DOM;
+- 等高: flex 默认拉伸 item，配合 `min-height` 或 align-items 控制;
+- 验证: 缩小窗口或填入长内容，确认主区不撑破、侧栏不被压缩;
 
 ## 如何实现两列与三列布局？
 
-- 两列等宽: 两个 item 用 `flex:1 1 0` 加 `min-width:0`;
+- 两列等宽: 两个 item 都用 `flex: 1 1 0` 加 `min-width: 0`;
 - 三列: 左右 `flex: 0 0 200px`，中间 `flex: 1`;
 - 圣杯: 外层纵向 flex 排页眉、主体、页脚，主体内横向三栏;
-- 替代: 浮动/绝对定位靠 margin 让位，要清浮动或定高;
-- 选型: 一维用 flex，二维行列对齐用 grid;
+- 替代: 浮动与绝对定位需清浮动或定高，维护成本高，新布局优先 flex/grid;
+- 选型: 一维排列用 flex，二维行列对齐用 grid;
 
 ## 多列布局与 flex 有什么区别？
 
-- 本质: 多列切同一内容流; flex 排独立 item;
-- 能力: `column-count`/`column-width` 定列数或列宽，另有间距分隔线;
-- 防拆断: 卡片或图片加 `break-inside: avoid`;
+- 本质: 多列切的是同一内容流，flex 排的是独立 item;
+- 能力: `column-count`/`column-width` 定列数或列宽，另有间距与分隔线;
+- 踩坑: 卡片或图片会被拆到两列，加 `break-inside: avoid` 防止;
 - 选型: 正文分栏用多列，组件或卡片排布用 flex 或 grid;

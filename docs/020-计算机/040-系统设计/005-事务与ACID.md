@@ -50,7 +50,6 @@ stateDiagram-v2
 
 ## MySQL 为什么默认用 InnoDB？
 
-- 版本: 从 5.5 起 InnoDB 取代 MyISAM 成为默认引擎;
 - 事务与恢复: 只有它提供完整 ACID 事务与崩溃自动恢复;
 - 并发: 行锁加 MVCC，读写不阻塞到表级;
 - 约束与索引: 支持外键，聚簇索引让主键查询少一次跳转;
@@ -69,6 +68,6 @@ sequenceDiagram
 ```
 
 - 事务边界: 按事务边界投递，主库以 BEGIN 到 COMMIT 整体写 binlog;
-- 两阶段保障: redo log 与 binlog 两阶段提交，避免主库提交而副本漏掉;
-- 同步模式: 异步即返回; 半同步至少等一个副本落盘 relay log;
+- 两阶段保障: redo log 与 binlog 两阶段提交，避免主库提交而副本漏掉; 细节见 [MySQL日志](./015-MySQL日志.md);
+- 同步模式: 异步即返回; 半同步等至少一个副本落盘 relay log，超时会退化为异步，只降低不保证不丢;
 - 位点: GTID 为每笔事务分配全局编号，便于切主; 流程见 [复制实现](https://dev.mysql.com/doc/refman/8.0/en/replication-implementation.html) 与 [二进制日志](https://dev.mysql.com/doc/refman/8.0/en/binary-log.html);

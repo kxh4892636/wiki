@@ -29,10 +29,10 @@ anki: true
 ```
 
 - 四层: content、padding、border、margin;
-- 宽高: `width`/`height` 默认只算内容区，padding/border 撑大;
-- 背景: 默认铺到 border box，可调 `background-clip`;
+- 宽高: width/height 默认只算内容区，padding 与 border 会撑大盒子;
+- 背景: 默认铺到 border box，可调 background-clip;
 - margin: 永远透明，常规流中相邻 margin 会合并;
-- 总占位: 四层相加; 内联元素竖直 padding/margin 不推行盒但背景溢出;
+- 总占位: 四层相加; 内联元素竖直 padding/margin 不推行盒但背景会溢出;
 - 规范: 见 [CSS Box Model](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_box_model); DevTools 盒模型图看各层;
 
 ## 标准盒模型与怪异盒模型有什么区别？
@@ -45,28 +45,16 @@ anki: true
 | 默认值 | 是 | 否，需显式设置 |
 | 适用 | 历史兼容默认值 | 尺寸可控的组件与栅格开发 |
 
-```css
-.a { box-sizing: content-box; width: 100px; padding: 10px; border: 2px solid; }
-/* 实际总宽 124px */
-
-.b { box-sizing: border-box; width: 100px; padding: 10px; border: 2px solid; }
-/* 实际总宽 100px, 内容区 76px */
-```
-
-- 计算: border-box 内容宽 = width 减内边距与边框;
-- 下限: padding+border 超 width 时内容区为 0，总宽撑到两者之和;
-- 取舍: border-box 让 width 等于可见宽度，组件更可控;
-- 注意: `box-sizing` 只改 width/height 层，不改百分比基准;
+- 数字示例: width 100px 加 padding 10px 与 border 2px，content-box 总宽 124px，border-box 仍 100px、内容区 76px;
+- 下限: padding 与 border 之和超过 width 时内容区为 0，总宽仍撑到两者之和;
+- 取舍: border-box 让 width 等于可见宽度，组件与栅格更可控，是多数项目的重置起点;
+- 继承: box-sizing 不继承，统一 border-box 需在根或通配选择器重置;
+- 注意: box-sizing 只改 width/height 的计量层，不改百分比基准;
 
 ## 尺寸与百分比怎么算？
 
-- `padding` 百分比: 四向取父 inline size，top 也按宽算;
-- `margin` 百分比: 同样取父 inline size，不是高度;
-- `width` 百分比: 相对包含块的 inline size;
-- 约束: min-/max- 优先夹区间; `calc(100% - 24px)` 混合流式;
-
-```css
-.side { width: calc(100% - 240px); padding: 4%; }
-```
-
-- 验证: DevTools computed 核对百分比，注意父 padding/滚动条;
+- padding 百分比: 四向都取包含块的 inline size，top 也按宽算;
+- margin 百分比: 同样取包含块的 inline size，不是高度;
+- width 百分比: 相对包含块的 inline size，高度百分比要父级有确定高度;
+- 约束: min-/max- 优先夹出区间，calc(100% - 24px) 混合流式与固定值;
+- 验证: DevTools computed 核对实际百分比，注意父级 padding 与滚动条;

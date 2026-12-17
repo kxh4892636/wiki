@@ -36,7 +36,7 @@ flowchart LR
 
 ## 这套模型的边界在哪?
 
-- 单核: 一个事件循环只吃一核，多核靠多 worker 加 SO_REUSEPORT;
+- 单核: 一个事件循环只吃一核，多核靠多 worker 各跑一个循环，SO_REUSEPORT 只减少监听争抢;
 - 阻塞: 同步 DNS、磁盘读或 sleep 会拖住该 worker 的全部连接;
 - 密集计算: TLS 握手、压缩、序列化要交给线程池;
 - 惊群: 用 EPOLLEXCLUSIVE 或 reuseport 缓解多 worker 争抢;
@@ -47,18 +47,10 @@ flowchart LR
 - 内存池: 按连接与请求分配，减少 malloc 与 free;
 - 连接复用: upstream 配 keepalive，省掉反复握手与慢启动;
 - 零拷贝: `sendfile on` 让静态文件从页缓存直接进网卡;
-- 模块裁剪: 编译期只留需要的模块，减少分支与内存;
 
-## 关键参数怎么配?
+## 并发上限怎么估算?
 
-| 参数 | 作用 | 经验值 |
-| --- | --- | --- |
-| worker_processes | worker 数 | auto, 等于核数 |
-| worker_connections | 单 worker 连接数 | 1024 到 4096 |
-| worker_rlimit_nofile | 进程 fd 上限 | 不低于连接数的两倍 |
-| keepalive_timeout | 空闲长连接回收 | 30 到 75 秒 |
-
-- 最大并发: worker 数乘以 worker_connections;
-- 反向代理折算: 每条客户端连接还占一条后端连接，按除以 2 估算;
-- 系统层: 同时调 `ulimit -n` 与 `net.core.somaxconn`，否则配置无效;
+- 并发上限: worker 数乘以 worker_connections，反代时每条客户端连接还占一条后端连接，按除以 2 估算;
+- 参数边界: worker 数与核数对齐, worker_connections 常设 1024 到 4096，进程 fd 上限不低于连接数的两倍;
+- 系统层: `ulimit -n` 与 `net.core.somaxconn` 跟不上时，Nginx 配置再大也会被内核拒绝;
 - 瓶颈判断: 只做静态资源时通常先撞带宽，不是连接数;

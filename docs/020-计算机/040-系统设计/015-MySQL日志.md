@@ -19,7 +19,6 @@ anki: true
 | undo log | InnoDB | 行的旧版本与反向逻辑操作 | 事务回滚、MVCC 版本链 |
 | binlog | Server 层 | 语句或行级逻辑变更事件 | 主从复制、时间点恢复 (PITR)、订阅审计 |
 
-- 归属: redo、undo 属 InnoDB, binlog 属 Server 层供所有引擎共用;
 - 写入特点: redo 循环写固定复用, binlog 追加写满切新文件;
 - 分工: redo 保已提交, undo 保未提交, binlog 保变更可重放;
 
@@ -27,7 +26,7 @@ anki: true
 
 - WAL 机制: 先顺序追加 redo 再异步刷脏页, 把随机写转成顺序写;
 - 循环复用: 环形写入, 脏页刷盘后推进检查点, 旧日志可覆盖;
-- 刷盘策略: `innodb_flush_log_at_trx_commit=1` 最安全, 0 或 2 换吞吐;
+- 刷盘边界: `innodb_flush_log_at_trx_commit=1` 提交即落盘; `=2` 只防进程崩溃，OS 崩溃最多丢约 1 秒; `=0` 进程崩溃也可能丢约 1 秒;
 - 崩溃恢复: 重启重放检查点后的 redo, 补齐已提交未刷盘的数据页;
 - 手册: 详见 [redo 日志](https://dev.mysql.com/doc/refman/8.0/en/innodb-redo-log.html);
 
