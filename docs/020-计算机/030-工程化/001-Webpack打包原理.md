@@ -3,7 +3,7 @@ id: 013e8620-f6d6-4e73-9d56-a6ba9ea2371f
 anki: true
 ---
 
-# Webpack 解决什么问题, 一次打包在内部经历了哪些阶段？
+# Webpack 解决什么问题，它如何把源码变成可交付的产物？
 
 ## 常见问题
 
@@ -12,56 +12,49 @@ anki: true
 - Loader 和 Plugin 有什么区别？
 - Tree shaking 的原理与前提条件是什么？
 
-## Webpack 用在哪些场景？
+## 知识点清单
 
-- 定位: 应用打包与资源处理，把海量模块合并成浏览器可加载文件;
-- 能力: Loader 统一处理 TS、CSS、图片等非 JS 资源，动态 import 与 splitChunks 拆包按需加载;
-- 开发体验: dev server 提供 HMR，改一个文件不必整页刷新;
-- 取舍: 静态站或小库用 esbuild、Vite; 重定制与存量项目才选 Webpack;
-- 代价: 启动前先建完整依赖图，项目越大冷启动与热更新越慢;
+- 依赖图与打包：把源码和资源组织成可加载产物;
+- Loader：转换单个模块的源码或资源;
+- Plugin：挂入构建生命周期，扩展整体能力;
+- 代码分割：把代码拆成 Chunk，支持按需加载;
+- Tree shaking：删除未使用的 ES 模块导出;
 
-## 基础原理是什么？
+## Webpack 解决什么问题？
 
-- 模块化: JS/CSS/图片经 Loader 转模块纳入依赖图;
-- 递归: 从入口解析 AST 收集 import/require，建立子模块;
-- 分块: 按入口、动态 import 与 splitChunks 聚成 Chunk;
-- 输出: 模板包 Chunk 成 Asset，浏览器靠 webpack_require 加载;
+- 是什么: 把模块和资源打包成浏览器可用产物;
+- 为什么用它: 兼容 CommonJS/ES 模块与复杂资源链;
+- 代价: 配置复杂，大项目启动和热更新较慢;
+- 什么时候用: 存量项目或需要深度定制构建时;
 
-## 打包流程分哪几个阶段？
+## 一次打包经历哪些阶段？
 
 ```mermaid
 flowchart LR
-  I["初始化: 读配置, 建 Compiler"] --> C["编译: make 构建 Module 依赖图"]
-  C --> S["生成: seal 优化并组合成 Chunk"]
-  S --> E["输出: emit 把 Asset 写入磁盘"]
-  E --> D["结束: done 输出 stats"]
+  A["入口与依赖解析"] --> B["转换模块并建立依赖图"]
+  B --> C["优化并划分 Chunk（代码块）"]
+  C --> D["生成 Asset（产物文件）并写出"]
 ```
 
-- 初始化: 合并配置与 CLI 参数，建 Compiler 并注册所有插件;
-- 编译: make 建 Compilation，入口起 Loader 与 AST 构建 Module;
-- 生成: seal 组装 Chunk，跑 Tree shaking、代码分割与内容哈希;
-- 输出: emit 写 Asset 到 output.path，完成后 done 输出 stats;
-- 排障: 产物异常看 `--profile --json` 与 stats 模块归属，再查 Loader/插件;
+- 读图要点: 以模块为节点、导入关系为边建依赖图，再分块输出;
+- 排障: 单文件问题查 Loader，跨模块问题查 Plugin;
 
-## Loader 和 Plugin 有什么区别？
+## Loader 和 Plugin 怎么分工？
 
 | 项 | Loader | Plugin |
 | --- | --- | --- |
-| 作用对象 | 单个模块文件内容 | 整个构建生命周期 |
-| 实现形态 | 接收源码返回结果的纯函数 | 实现 `apply(compiler)` 方法的类 |
-| 介入时机 | 模块加载并转换源码时 | 任意 `Compiler` / `Compilation` 钩子 |
-| 常见例子 | `babel-loader`、`css-loader` | `HtmlWebpackPlugin`、`DefinePlugin` |
+| 作用对象 | 单个模块的源码或资源 | 整个构建流程与产物 |
+| 干什么的 | 转换 TypeScript、样式和图片 | 注入变量、生成 HTML 或优化产物 |
+| 为什么这样分 | 转换可组合、可复用 | 全局能力更强，扩展面更大 |
 
-- 顺序: 同规则 Loader 从右到左、从下到上串行，顺序写反常见于样式与转译链;
-- 事件: Plugin 基于 Tapable 事件流，可在任意 Compiler / Compilation 钩子介入;
-- 能力: 可在 compilation 增删模块，或在 emit 阶段改写输出;
-- 选择: 改单文件内容用 Loader，改构建流程或产物用 Plugin;
+- 什么时候用: 改单文件用 Loader，改流程或产物用 Plugin;
+- 顺序: 同规则多个 Loader 串行，顺序写反会出错;
 
-## Tree shaking 依赖什么条件？
+## Tree shaking 靠什么前提生效？
 
-- ESM: 必须用静态 import/export，编译期才能确定哪些导出被引用;
-- CJS 局限: require 是运行时行为，打包器无法安全判断未用导出;
-- sideEffects: package.json 声明无副作用，打包器才敢整模块丢弃;
-- 生产: 生产模式标记未引用导出再由压缩器删除，开发模式不删;
-- 误删: CSS 导入或全局 polyfill 有副作用，需 sideEffects 显式保留;
-- 验证: 用 stats 或 bundle analyzer 确认未用导出已不在产物里;
+- 是什么: 删除未使用的 ES 模块导出，减小体积;
+- 前提: 静态 ES 模块的导入导出关系可在编译期确定;
+- 副作用: 模块被导入时对外部的影响，如改全局或插样式;
+- sideEffects: 标记模块有无副作用，可信时才可安全删除;
+- CommonJS: Node 常用模块格式，依赖可运行时决定，难可靠裁剪;
+- 怎么完成: 生产构建标记未用导出，压缩器删死代码;

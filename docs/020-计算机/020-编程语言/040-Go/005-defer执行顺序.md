@@ -9,85 +9,43 @@ anki: true
 
 - 简述 defer 的执行顺序
 
+## 知识点清单
+
+- 延迟栈与 LIFO：defer 后注册先执行;
+- 参数求值：实参在注册时求值并保存;
+- 返回值：defer 在返回前可修改具名结果;
+- panic 与 recover：展开时执行 defer 并清理;
+
 ## defer 按什么顺序执行？
 
-```go
-func order() {
-    defer fmt.Println("first registered")
-    defer fmt.Println("second registered")
-    defer fmt.Println("third registered")
-    fmt.Println("body")
-}
-// 输出: body → third registered → second registered → first registered
-```
+- 是什么: defer 把函数调用压入延迟栈;
+- 为什么用: 后进先出，适合按相反顺序释放资源;
+- 什么时候用: 获取资源后立刻 defer，并保持短小;
+- 边界: defer 绑定函数，循环中会累积;
 
-| 步骤 | 行为 |
-| --- | --- |
-| 注册 | 执行到 defer 时压入当前函数的延迟栈 |
-| 函数返回前 | 正常 return 或 panic 时从栈顶依次弹出执行 |
-| 执行顺序 | LIFO，后注册先执行 |
+## defer 的参数什么时候求值？
 
-- 作用域: defer 绑定整个函数, 循环内注册会堆到返回时执行;
-- 条件注册: 未执行分支的 defer 不入栈, 返回也不跑;
-- 陷阱: 循环里 defer 关文件推迟到函数结束, 会耗尽句柄;
-- 性能: 现代 Go 已优化 defer 开销, 常规使用不必为性能刻意回避;
-
-## 参数在什么时候求值？
-
-```go
-func main() {
-    n := 1
-    defer fmt.Println(n)          // 注册时立刻求值为 1
-    defer func() { fmt.Println(n) }() // 执行时读取闭包的最新值 2
-    n = 2
-}
-// 依次输出: 2、1
-```
-
-- 普通参数: 注册时立即计算实参值并拷贝保存;
-- 接收者: 值接收者注册时拷贝, 指针接收者拷贝指针本身;
-- 闭包: 按引用捕获外层变量, 弹出执行时才读当前值;
+- 实参: 在 defer 语句执行时求值并保存;
+- 闭包: 捕获外部变量，退出时读取最新值;
+- 接收者: 值接收者复制，指针接收者共享状态;
+- 怎么选: 要快照就传值，要最新状态用闭包;
 
 ## defer 如何影响返回值？
 
-```go
-func unnamed() int {
-    n := 5
-    defer func() { n++ }()
-    return n // 返回值已先拷贝为 5，修改局部变量 n 不影响结果 → 返回 5
-}
-
-func named() (n int) {
-    defer func() { n++ }()
-    return 5 // 先给具名返回值 n 赋 5，再执行 defer 令 n++ → 返回 6
-}
-```
-
 ```mermaid
 flowchart LR
-  A["1. 给返回值赋值"] --> B["2. 逆序执行 defer 栈"]
-  B --> C["3. RET 返回调用方"]
+  A["1. 给返回值赋值"] --> B["2. 逆序执行 defer"]
+  B --> C["3. 返回结果给调用方"]
 ```
 
-- 返回拆分: return expr 按赋值 → defer → 返回三步走;
-- 具名: 返回变量在作用域内, defer 可读取并改写它;
-- 匿名: 编译器生成临时返回槽, defer 改局部变量影响不到;
+- 返回顺序: 先写入返回值，再执行 defer;
+- 具名返回值: defer 可读取并修改它;
+- 非具名返回值: 改局部变量不影响返回结果;
+- 什么时候谨慎: 隐式改写会隐藏控制流;
 
-## panic 时 defer 按什么顺序执行？
+## panic 时 defer 怎么执行？
 
-```go
-func safe() {
-    defer fmt.Println("1: 外层后执行")
-    defer func() {
-        if r := recover(); r != nil {
-            fmt.Println("2: 先捕获", r)
-        }
-    }()
-    panic("boom")
-}
-// 输出: 2: 先捕获 boom → 1: 外层后执行
-```
-
-- 逆序: panic 时当前函数已注册的 defer 仍按 LIFO 执行;
-- 未注册: panic 之后的语句和 defer 不执行;
-- recover: 必须在 defer 函数体内直接调用才有效, 捕获后恢复返回;
+- 栈展开: panic 时已注册的 defer 逆序执行;
+- recover: 仅在 defer 中直接调用有效，未恢复则传播;
+- 用途: recover 适合请求最外层兜底;
+- 什么时候不用: 可预期失败返回 error;

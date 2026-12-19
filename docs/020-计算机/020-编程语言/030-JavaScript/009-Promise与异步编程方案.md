@@ -12,67 +12,54 @@ anki: true
 - Promise 有哪些潜在的问题？
 - 如何用 Promise 控制异步任务的并发数？
 
+## 知识点清单
+
+- Promise：表示异步操作最终结果的对象;
+- 三态：pending、fulfilled、rejected，落定不变，无内建取消;
+- 组合方法：all、allSettled、race、any 汇合结果;
+- 异步演进：回调、Promise、generator、async/await;
+- 并发：Promise.all 会一次启动全部任务，需要限流;
+
 ## Promise 有哪三种状态？
 
 ```mermaid
 stateDiagram-v2
   [*] --> pending
-  pending --> fulfilled: resolve(value)
-  pending --> rejected: reject(reason)
-  fulfilled --> [*]
-  rejected --> [*]
+  pending --> fulfilled: resolve(成功值)
+  pending --> rejected: reject(失败原因)
 ```
 
-- 三态: pending、fulfilled、rejected，后两者合称 settled;
-- 凝固: 离开 pending 即固定，再调 resolve/reject 无效;
-- 时机: executor 同步执行，then 回调进微任务队列，在同步代码后执行;
-- 开始: 创建即开始运行，想延后就用函数包一层;
-- 链式: then 返回新 Promise，每一环独立结算，错误能被后续 catch 接住;
-- 目的: 用统一异步结果对象把回调扁平化;
+- 读图要点: pending 进行中，fulfilled 成功，rejected 失败;
+- 微任务（microtask）: then、catch 回调在同步代码后执行;
+- 为什么用: 链式组合与统一错误通道，比回调扁平;
 
-## Promise.all 的实现原理是什么？
+## Promise 的组合方法怎么选？
 
-- 输入: 接受任意可迭代对象，元素先用 `Promise.resolve` 归一化;
-- 收集与结算: 结果按任务下标写入数组，与完成先后无关；完成计数达到长度时 resolve，空数组立即成功;
-- 短路: 失败立刻 reject，其余不取消仍在跑，结果丢弃;
+- Promise.all: 全部成功才成功，按输入顺序返回；一败即败;
+- Promise.allSettled: 等全部落定，收集每项成败;
+- Promise.race: 第一个落定者决定成败，适合超时竞争;
+- Promise.any: 第一个成功者决定结果，只需一个成功时用;
 
-### 与其它组合方法有什么区别？
+## 异步编程方案为什么会演进？
 
-- 对照: allSettled 等全部结束，race 取第一个结算，any 取第一个成功;
-- 共同点: 组合方法只决定收集与返回时机，都不取消其它 Promise;
-
-## 三种异步方案各自解决什么问题？
-
-| 方案 | 表达方式 | 解决的问题 | 弱点 |
-| --- | --- | --- | --- |
-| 回调 | 传入函数 | 拿到异步结果 | 嵌套深, 错误处理重复 |
-| Promise | 返回 thenable | 链式扁平, 错误集中 | 仍是回调, 无法取消 |
-| 生成器 | yield 交出控制权 | 用同步写法表达异步 | 要自己写执行器 |
-| async/await | await 等待 | 同步写法加自动执行 | 有传染性, 易写成串行 |
-
-- 机制: 生成器在 yield 处暂停，next(value) 恢复并送回值，throw 送回异常;
-- async/await: 引擎内置执行器自动推进，await 后恢复同样经过微任务;
-- 代价: 连续 await 会串行化任务，并发要先发起再 Promise.all;
+| 方案 | 是什么 | 为什么用（代价） |
+| --- | --- | --- |
+| 回调 | 后续逻辑作为函数传入 | 最直接；嵌套深会成回调地狱（callback hell） |
+| Promise | 代表未来结果的对象 | 拍平嵌套、统一错误；不能取消 |
+| 生成器（generator） | yield 暂停，next 恢复 | 同步式写法；需调度器在 Promise 就绪后调用 next 推进 |
+| async/await | await 等待 Promise | 最接近同步；连续 await 会串行 |
 
 ## Promise 有哪些潜在问题？
 
-- 无法取消: 创建后不能从外部中止，只能置标志位忽略结果或配合 AbortController;
-- 漏 catch: 未处理 rejection 主流程照常运行，需监听 unhandledrejection 或链尾 catch;
-- 结果限制: 只有成功/失败且单值，无进度事件，多值需包装;
-- 资源: all/race 提前结束后其余请求仍在消耗资源，大批量要限流;
-- 排查信号: 接口未取消、重复请求与内存堆积，先查不可取消的 Promise 与未限流的 all;
+- 不能取消: Promise 无法外部中止，真取消靠底层 API;
+- 提前结束: all、race 提前落定后，其余任务仍占资源;
+- 错误可能漏掉: 未处理拒绝会被静默丢失，链尾要 catch;
+- 什么时候检查: 请求会被取代、批量任务或不再等结果时;
 
-## Promise 链上还有哪些坑？
+## 异步任务的并发数怎么控制？
 
-- 异常传播: then 回调抛错会跳过后续 then 直到遇到 catch，catch 里再抛错会继续沿链传递;
-- 反模式: new Promise 里再包已有 Promise，易漏传 reject;
-- 开销: 每个 then 都创建新 Promise 并排队一个微任务，超长链有额外成本;
-- 验证: 用 unhandledrejection 监听漏 catch，别只看主流程不报错;
-
-## 异步任务怎么控制并发？
-
-- 问题: map 后直接 Promise.all 会瞬间发出全部请求，易触发限流;
-- 思路: 维护运行中任务数与等待队列，完成一个补一个，任何分支都要释放计数;
-- 实现: 可用 p-limit 等库或让 AI 生成队列实现;
-- 保序与失败: 按任务下标保序返回，明确单失败中断还是收集错误，超时用 AbortSignal;
-- 验证: 用可控模拟任务测峰值并发，覆盖空列表、失败和超时分支;
+- 问题: map 后直接 Promise.all 会一次启动全部任务;
+- 后果: 任务过多会触发限流，耗尽连接或内存;
+- 思路: 限流器限制同时运行数，结算一个再补一个;
+- 容错: 失败也要释放名额，否则队列会卡住;
+- 验证: 用模拟任务测峰值并发，覆盖失败与超时;

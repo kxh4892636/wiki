@@ -3,7 +3,7 @@ id: 1ab2fcf8-97e2-4c3c-b3ff-0bf4589d7a92
 anki: true
 ---
 
-# Flex 布局的原理是什么, 如何用它实现两栏与三列布局？
+# Flex 布局怎样分配空间，适合哪些页面布局？
 
 ## 常见问题
 
@@ -15,60 +15,56 @@ anki: true
 - 实现自适应两栏布局
 - CSS 多列布局（multi-column）与 flex 有什么区别？
 
-## Flex 布局的原理是什么？
+## 知识点清单
+
+- 主轴与交叉轴：Flex 沿主轴一维排列，交叉轴与之垂直;
+- 弹性伸缩：先按基准定尺寸，再按剩余空间放大或收缩;
+- flex 简写与对齐：控制伸缩、主轴分布和交叉轴对齐;
+- 两栏三列：定宽项加弹性项，靠 `flex: 1` 吃满剩余空间;
+- 多列布局：把同一段内容切成连续多栏，与 Flex 不同;
+
+## Flex 布局是什么，适合哪些场景？
 
 ![flex 容器: 主轴与交叉轴的起止点, 主尺寸与交叉尺寸](./images/flex-axes.jpg)
 
-- 轴与布局: 主轴与交叉轴垂直; `flex-direction` 定主轴，换行后每行独立，见 [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_flexible_box_layout/Basic_concepts_of_flexbox);
-- 分配: 先按 `flex-basis` 定基准，再按剩余空间放大或收缩;
-- 收缩: 正剩余按 `flex-grow` 分，负溢出按 `flex-shrink × basis` 收缩;
-- 对齐: `justify-content` 主轴，`align-items` 交叉轴，单个 item 可用 `align-self` 覆盖;
-- 场景: 导航条、表单行、卡片列表、两栏三栏与垂直居中;
+- 是什么: 设置 Flex 容器后，子项沿主轴排成一行或一列，交叉轴与之垂直;
+- 为什么用它: 原生支持等高分栏、自适应和垂直居中，少用浮动;
+- 什么时候用: 导航、表单行、卡片列表用 Flex，二维网格用 Grid;
+
+## flex-grow、flex-shrink 和 flex-basis 怎样分配空间？
+
+- `flex-basis` 是分配前的理想主尺寸，常按内容大小确定;
 
 ```mermaid
 flowchart LR
-  A[容器主轴长度] --> B[减去各项 flex-basis]
-  B --> C{剩余空间}
-  C -- 正 --> D[按 flex-grow 比例放大]
-  C -- 负 --> E[按 flex-shrink 与 basis 收缩]
-  D --> F[按 justify-content 分配]
-  E --> F
+  A[容器主轴可用长度] --> B[减去各项 flex-basis 与间距] --> C{剩余空间}
+  C -- 正 --> D[按 flex-grow 比例放大] --> F[得到各项主轴尺寸]; C -- 负 --> E[按 flex-shrink 与基准收缩] --> F
 ```
 
-## flex 常用属性有哪些, flex: 1 1 0 是什么意思？
+- 读图要点: 先算剩余空间，正才放大，负才收缩;
+- 为什么按需伸缩: 内容少不占满，空间多能利用，但受兄弟影响;
+- 常见限制: 弹性项默认不小于内容最小宽度，可设 `min-width: 0` 允许收缩;
 
-- 容器: `display: flex` 建上下文，另有方向、换行、对齐与 `gap`;
-- item: `grow`、`shrink`、`basis`、`align-self`、`order`;
-- 书写顺序: `flex: grow shrink basis`；`1 1 0` 把基准归零，等分靠它;
-- 常见坑: item 默认 `min-width: auto`，长文本或省略号需设 `min-width: 0`;
-- 间距: 支持 `gap` 后用 gap 代替负 margin，少一层外层容器;
+## flex 简写和常用对齐属性怎么理解？
 
-| 简写 | 等价写法 | 效果 |
+| 简写 | 等价的三项 | 效果与什么时候用 |
 | --- | --- | --- |
-| `flex: 1` | `1 1 0%` | 各 item 最终等宽，与内容多少无关 |
-| `flex: auto` | `1 1 auto` | 先按内容定基准，再分剩余空间 |
-| `flex: none` | `0 0 auto` | 不放大也不收缩 |
-| `flex: 0 0 240px` | 同左 | 固定 240px，不参与伸缩 |
+| `flex: 1` | `1 1 0%` | 基准归零再分剩余空间，最小宽度不干扰时等分 |
+| `flex: auto` | `1 1 auto` | 先按内容定基准，再把剩余空间按比例放大 |
+| `flex: none` | `0 0 auto` | 不放大也不收缩，保持内容或基准大小 |
+| `flex: 0 0 240px` | 同左 | 固定为 240px 的定宽项，常见于不参与伸缩的侧栏 |
 
-## 如何用 flex 实现两栏布局？
+- 主轴对齐: `justify-content` 控制主轴上的分布与间距;
+- 交叉轴: `align-items` 管整体，`align-self` 管单项;
 
-- 目标: 侧栏定宽，主区吃满剩余宽度，两侧高度默认拉伸对齐;
-- 写法: 侧栏 `flex: 0 0 240px`，主区 `flex: 1` 加 `min-width: 0`;
-- 顺序: `order` 可调视觉顺序，但与键盘、读屏顺序不一致，优先改 DOM;
-- 等高: flex 默认拉伸 item，配合 `min-height` 或 align-items 控制;
-- 验证: 缩小窗口或填入长内容，确认主区不撑破、侧栏不被压缩;
+## 两栏、自适应两栏与三列布局怎么排？
 
-## 如何实现两列与三列布局？
+- 自适应两栏: 侧栏不参与伸缩，主区用 `flex: 1` 吃满剩余宽度;
+- 两列等宽: 两栏都用 `flex: 1 1 0`，并处理内容最小宽度;
+- 三列布局: 左右定宽、中间 `flex: 1`；同行项目默认拉伸等高;
 
-- 两列等宽: 两个 item 都用 `flex: 1 1 0` 加 `min-width: 0`;
-- 三列: 左右 `flex: 0 0 200px`，中间 `flex: 1`;
-- 圣杯: 外层纵向 flex 排页眉、主体、页脚，主体内横向三栏;
-- 替代: 浮动与绝对定位需清浮动或定高，维护成本高，新布局优先 flex/grid;
-- 选型: 一维排列用 flex，二维行列对齐用 grid;
+## 多列布局与 Flex 有什么区别？
 
-## 多列布局与 flex 有什么区别？
-
-- 本质: 多列切的是同一内容流，flex 排的是独立 item;
-- 能力: `column-count`/`column-width` 定列数或列宽，另有间距与分隔线;
-- 踩坑: 卡片或图片会被拆到两列，加 `break-inside: avoid` 防止;
-- 选型: 正文分栏用多列，组件或卡片排布用 flex 或 grid;
+- 是什么: CSS 多列把正文排成连续多栏，卡片或图片可能被栏间拆开;
+- 与 Flex 区别: Flex 排彼此独立的完整项目，不会拆开卡片;
+- 什么时候用: 长文章分栏用多列，导航、表单、卡片墙用 Flex 或 Grid;

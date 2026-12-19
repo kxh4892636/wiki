@@ -10,35 +10,68 @@ anki: true
 - 简述 MapReduce 的原理
 - MapReduce 为什么慢？和 Spark、Flink 有什么区别？
 
-## 核心模型术语
+## 知识点清单
 
-- MapReduce: 把批处理拆成 Map（映射）与 Reduce（归约）两阶段的编程模型; 流程与示例见 [MapReduce Tutorial](https://hadoop.apache.org/docs/stable/hadoop-mapreduce-client/hadoop-mapreduce-client-core/MapReduceTutorial.html);
-- HDFS（Hadoop Distributed File System）: Hadoop 的分布式文件系统，按块存储并支撑计算的数据本地性; 设计见 [HDFS Architecture](https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-hdfs/HdfsDesign.html);
-- Map 与 Reduce: Map 把输入记录转成键值对，Reduce 按键聚合结果; 先分清逻辑落在哪个阶段，再谈调优;
-- Combine（局部合并）: Map 端对同键做局部合并的优化，只适用于满足结合律与交换律的操作; 求平均要同时带计数，不能只合并均值;
-- Shuffle（洗牌）: Map 与 Reduce 之间按 key 重组数据的阶段，也是网络、排序与落盘开销的主要来源;
-- 提问方向: 可问某段聚合逻辑应放 Map 还是 Reduce、Combine 会不会改变结果;
+- MapReduce：把批处理拆成 Map 映射与 Reduce 归约;
+- HDFS（Hadoop 分布式文件系统）：为批处理提供分块存储;
+- Shuffle（洗牌）与 Combine（局部合并）：重组数据与本地预聚合;
+- Spark 的改进：RDD 借血缘重算，DAG 串起多步计算;
+- 流处理：持续处理不断到来的事件，延迟更低;
 
-## 瓶颈与调优术语
+## MapReduce 的核心模型是什么？
 
-- Input Split（输入分片）: 输入切分单元，分片数决定 Map 任务数; 小文件过多会放大任务与调度开销;
-- Spill（溢写）: Map 输出缓冲区写满后排序落盘的中间文件; 缓冲区过小或归并路数过多都会放大磁盘开销;
-- Data Locality（数据本地性）: 调度尽量把 Map 放到数据所在节点，减少跨节点传输; 跨机架流量大时先查本地性级别;
-- Speculative Execution（推测执行）: 对慢任务另起副本，先完成者为准; 有副作用的输出必须可覆盖且可重入;
-- Data Skew（数据倾斜）: 少数 key 的数据量远大于其他 key，拖慢个别 Reduce; 先看任务耗时分布再调分区;
-- 幂等写出: 失败重跑与推测执行都要求写出可覆盖，不能追加写; 见[API 幂等设计](./035-API幂等设计.md);
+```mermaid
+flowchart LR
+  I["输入记录"] --> M["Map（映射）：拆成键值对"]
+  M --> C["Combine（局部合并）：可选预聚合"]
+  C --> S["Shuffle（洗牌）：按 key 分组"]
+  S --> R["Reduce（归约）：按键聚合"]
+  R --> O["输出结果"]
+```
 
-## Spark 与 Flink 对照术语
+读图要点：Map 拆分，Shuffle 按 key 分组，Reduce 聚合;
 
-- RDD（Resilient Distributed Dataset，弹性分布式数据集）: Spark 的核心数据抽象，用血缘记录变换并尽量在内存复用中间结果; 见 [RDD Programming Guide](https://spark.apache.org/docs/latest/rdd-programming-guide.html);
-- DAG（Directed Acyclic Graph，有向无环图）: Spark 把一组变换组织成图后再统一调度，减少迭代计算中的中间落盘;
-- Lineage（血缘）: RDD 记录自己由哪些数据经过哪些变换得到，分区丢失时按血缘重算; 长血缘重算慢，关键处要检查点;
-- Stream Processing（流处理）: 按事件持续处理的模型，Flink 以它为核心，延迟低于批处理; 见 [Apache Flink 文档](https://nightlies.apache.org/flink/flink-docs-stable/);
-- Micro-batch（微批）: 把流切成小批处理的折中模型，Spark Structured Streaming 常用，延迟与状态语义介于批处理与事件流之间;
-- 选型判断: 离线大规模批处理看吞吐与成本，多轮迭代优先 Spark，持续低延迟与事件时间语义优先 Flink;
+- 是什么: 分布式批处理模型，输入输出常落在 HDFS;
+- 数据本地性: 尽量把计算放到数据所在节点，减少网络搬运;
+- Map: 逐条把输入拆成键值对，相当于打标签;
+- Reduce: 把同一个键的值聚起来做汇总;
+- 为什么用它: 框架负责并行与容错，用户只写函数;
+- 代价: 阶段间要交换并落盘，不适合交互与迭代;
 
-## 怎么用术语提问和查证?
+## Shuffle 与 Combine 起什么作用？
 
-- 权威入口: 原理与参数先查 Hadoop、Spark、Flink 官方文档，再对照当前版本与默认值;
-- 提问方向: 问「为什么慢」时带上阶段、数据量、倾斜与落盘量，比只问原理更容易得到可验证的答案;
-- 事实边界: 配置项默认值与版本特性变化快，需要时查官方文档或让 AI 生成，不背参数表;
+- Shuffle: 把 Map 输出按 key 重新分组给 Reduce;
+- 为什么贵: 同键要汇集，网络传输与落盘最多;
+- Combine: Map 端先本地同键预聚合，减少传输;
+- 前提: 聚合要满足结合律与交换律;
+- 例子: 求平均不能只合并均值，要带上个数;
+- 什么时候用: 可分解的聚合尽量提前 Combine;
+
+## 为什么说 MapReduce 慢，什么时候仍合适？
+
+- 磁盘与网络: 中间结果反复落盘，再跨网络搬运;
+- 长尾: 少数 key 数据倾斜，拖慢最后几个 Reduce;
+- 慢节点: 失败重试和个别慢机器拉长整体时间;
+- 为什么仍用: 中间落盘让失败只重跑局部任务;
+- 收益: 用延迟换来大规模吞吐与较低内存压力;
+- 什么时候用: 一次性超大规模离线统计，已有 Hadoop 集群;
+
+## Spark 相比 MapReduce 改进了什么？
+
+- RDD: 不可变的分布式数据集，变换会产生新 RDD;
+- DAG: 把多步变换画成有向无环图，统一调度;
+- 血缘: 记录 RDD 的变换来历，丢分区时据此重算;
+- 为什么更快: 中间结果可缓存内存，多轮迭代复用;
+- 边界: Shuffle 和缓存溢出仍会落盘，并非不用磁盘;
+- 什么时候用: 多步转换、迭代分析、SQL 与数据仓库;
+
+## 流处理与 Spark、Flink 怎么选？
+
+- 流处理: 不等整批结束，持续处理新到事件;
+- Structured Streaming: Spark 把流切成小批，用微批处理;
+- 为什么用它: 批流统一，适合吞吐优先的团队;
+- Flink: 原生流处理，适合低延迟场景;
+- 事件时间: 按事件实际发生时间计算，而非到达时间;
+- 状态: 计算中跨多条事件需要保存的数据;
+- 代价: Flink 的状态、检查点（定期保存状态快照）和运维要求更高;
+- 怎么选: 离线吞吐看成本，迭代选 Spark，实时选 Flink;

@@ -3,54 +3,61 @@ id: 4d736a83-2f3b-4312-8565-727641843990
 anki: true
 ---
 
-# Nginx 的工作模型是什么, 为什么它性能高?
+# Nginx 为什么能同时处理很多连接，它的上限由什么决定？
 
 ## 常见问题
 
 - 简述 Nginx 的工作模型，为什么 Nginx 性能如此高？
 - Nginx 影响并发性能的关键参数如何配置与估算？
 
-## 进程模型是怎样的?
+## 知识点清单
+
+- 进程模型：master 管进程，worker 接连接;
+- 事件驱动：epoll 与单线程非阻塞 I/O;
+- 阻塞边界：阻塞操作会拖住整个 worker;
+- 加速设计：内存池、keepalive 与零拷贝;
+- 并发估算：worker 数乘每 worker 连接上限;
+
+## 进程模型是什么、为什么这样分？
 
 ```mermaid
 flowchart LR
-  M[master] --> W1[worker 1]
-  M --> W2[worker 2]
-  M --> WN[worker N]
-  M --> CM[cache manager]
-  M --> CL[cache loader]
+  M["master 管理者"] --> W1["worker 1：处理连接"]
+  M --> W2["worker 2：处理连接"]
+  M --> WN["worker N：处理连接"]
+  M --> CM["cache manager：清理缓存"]
+  M --> CL["cache loader：加载缓存"]
 ```
 
-- master: 不处理请求, 只解析配置、fork worker、转发信号;
-- worker 数: 与 CPU 核数对齐, `worker_processes auto` 即按核数;
-- reload: 新 worker 接管新连接，老 worker 处理完存量再退出;
-- 共享内存: 连接数、限流计数与缓存元数据放 shared zone;
+- 读图要点: master 管进程，worker 接请求;
+- 缓存: cache manager 清过期项，loader 载入缓存;
+- 为什么这样分: 隔离管理请求，便于多核扩展和重载;
+- 代价: 跨 worker 共享状态需共享内存与同步;
 
-## 一个 worker 怎么扛上万连接?
+## 一个 worker 怎么管大量连接，边界在哪？
 
-- 单线程事件循环: 每 worker 一线程，无线程切换与锁;
-- 网络异步: 连接放进 epoll，`epoll_wait` 只返回就绪 fd;
-- 状态机: 每个连接是可中断步骤的状态机，如读头、回源、回写;
-- 每连接成本: 一个 fd 加少量内存，上限由 fd 与内存决定;
-- 空闲时: 无就绪事件时 `epoll_wait` 挂起，几乎不占 CPU;
+- epoll: Linux 的事件通知机制，只通知已经就绪的连接;
+- 非阻塞 I/O: 读写不等待，未就绪时先去处理其他连接;
+- 为什么用它: 空闲连接只占少量内存，无线程切换;
+- 边界: 同步等待会卡住该 worker 的全部连接;
+- 适合场景: I/O 密集的代理、静态文件和网关;
 
-## 这套模型的边界在哪?
+## 哪些操作会拖住 worker？
 
-- 单核: 一个事件循环只吃一核，多核靠多 worker 各跑一个循环，SO_REUSEPORT 只减少监听争抢;
-- 阻塞: 同步 DNS、磁盘读或 sleep 会拖住该 worker 的全部连接;
-- 密集计算: TLS 握手、压缩、序列化要交给线程池;
-- 惊群: 用 EPOLLEXCLUSIVE 或 reuseport 缓解多 worker 争抢;
-- 内核上限: somaxconn、fd 上限或 socket 内存不够时改配置无效;
+- 常见来源: 同步 DNS、慢磁盘、TLS 握手与大计算;
+- 怎么办: 改成异步、线程池或拆到独立服务;
+- 多核: worker 数对齐 CPU 核，但并非越多越好;
+- 什么时候换方案: CPU 密集任务交给专用服务;
 
-## 高性能还来自哪些设计?
+## 除了事件循环，还有哪些性能设计？
 
-- 内存池: 按连接与请求分配，减少 malloc 与 free;
-- 连接复用: upstream 配 keepalive，省掉反复握手与慢启动;
-- 零拷贝: `sendfile on` 让静态文件从页缓存直接进网卡;
+- 内存池: 批量管理小块内存，降低分配与碎片;
+- 连接复用: keepalive 复用后端（上游）连接，减少握手;
+- 零拷贝: 静态文件减少内核与用户态复制;
 
-## 并发上限怎么估算?
+## 并发上限怎么估算？
 
-- 并发上限: worker 数乘以 worker_connections，反代时每条客户端连接还占一条后端连接，按除以 2 估算;
-- 参数边界: worker 数与核数对齐, worker_connections 常设 1024 到 4096，进程 fd 上限不低于连接数的两倍;
-- 系统层: `ulimit -n` 与 `net.core.somaxconn` 跟不上时，Nginx 配置再大也会被内核拒绝;
-- 瓶颈判断: 只做静态资源时通常先撞带宽，不是连接数;
+- 基本公式: worker 数乘每个 worker 的连接上限;
+- 反向代理: 一条活跃请求占两条连接，可按除以 2 粗算;
+- 系统瓶颈: 文件描述符是有限的连接编号，还要看内存与带宽;
+- 怎么调: 先压测找瓶颈，再定 worker 与连接上限;

@@ -3,81 +3,64 @@ id: e158c8ff-744b-4b7f-9d18-d5d1835c612b
 anki: true
 ---
 
-# React 的 Effect Hook 机制是什么？
+# React 的 Effect 用来做什么，什么时候不该用？
 
 ## 常见问题
 
 - 简述 React 中的 Effect Hook 机制
 - 什么场景下不该用 useEffect？
 
-## Effect 解决什么问题？
+## 知识点清单
 
-- 定位: Effect 用于与外部系统同步，不是处理派生数据的通用生命周期钩子;
-- 同步对象: 连接、订阅、定时器、第三方控件等需创建销毁配对;
-- 结构: setup 建立连接并返回 cleanup，cleanup 撤销影响;
-- 语义: 依赖变化先清旧连接再建新连接，保持与状态一致;
-- 服务端: SSR 不运行 Effect，浏览器 API 逻辑放这里;
+- Effect：同步外部系统，不需要时撤销联系;
+- setup（建立）与 cleanup（清理）：资源与撤销配对;
+- 执行时机：通常绘制后，布局类副作用在绘制前;
+- 依赖数组：逐项比较，变化才重新同步;
+- 严格模式（StrictMode）：开发期双跑，暴露漏清理;
+- 何时不用：派生值、事件响应与简单初始化;
 
-```jsx
-useEffect(() => {
-  const connection = createConnection(roomId);
-  connection.connect();
-  return () => connection.disconnect();
-}, [roomId]);
-```
+## Effect 是什么、干什么的？
 
-## 执行时机是什么？
+- 是什么: 让组件与外部系统同步的 Hook（钩子）;
+- 干什么的: 建立连接并返回清理函数，不用时撤销;
+- 为什么用它: 渲染保持纯计算，提交后自动清理副作用;
+- 什么时候用: 连接、订阅、定时器等需与外部同步的场景;
 
-| Hook | 执行时机 | 典型用途 |
-| --- | --- | --- |
-| `useInsertionEffect` | DOM 提交阶段同步执行，早于 layout Effect | CSS-in-JS 库动态注入样式标签 |
-| `useLayoutEffect` | DOM 提交后、浏览器绘制前同步执行 | 测量布局尺寸、同步修正位置防闪烁 |
-| `useEffect` | 通常在浏览器绘制后异步执行 | 订阅、网络请求、日志与第三方同步 |
+## Effect 的执行时机怎样选？
 
-- 异步不阻塞: `useEffect` 绘制后跑，不阻塞首屏渲染;
-- 同步防闪烁: `useLayoutEffect` 绘制前阻塞，读 DOM 后同步更新;
-- 交互特例: 离散交互触发的 `useEffect` 可能绘制前提前冲刷;
-- 最新值: `useEffectEvent` 读最新值而不加依赖，避免重连;
+| 时机 | 何时执行 | 适合 | 代价 |
+| --- | --- | --- | --- |
+| 样式注入 | DOM 提交中最早 | 样式库注入样式 | 不读布局，应用少用 |
+| 布局副作用 | DOM 更新后、绘制前同步 | 测量后立即修正，防闪烁 | 阻塞绘制，慢操作拖首帧 |
+| useEffect | 通常绘制后异步 | 订阅、请求、同步第三方 | 生效稍晚，通常不阻塞显示 |
 
-## 依赖数组如何工作？
+- 怎么选: 默认 useEffect，防闪烁的布局测量才用布局副作用;
+- 服务端渲染（SSR）: 服务端不跑 Effect，依赖浏览器对象的逻辑放客户端;
+- 特例: 离散交互的 Effect 可能提前到绘制前运行;
 
-- 比较规则: 依赖逐项用 `Object.is` 比较，新建对象函数即变化;
-- 依赖内容: props、state 及派生值都要列入，漏写读到旧闭包;
-- 省略与空数组: 省略时每次提交都 cleanup 再 setup; 空数组仅首次;
-- 长度固定: 依赖长度与顺序固定，Hook 不能放条件分支;
-- 防漏写: 启用 exhaustive-deps，StrictMode 会暴露遗漏清理;
-- 竞态: 请求顺序不可控，旧请求可能覆盖新结果，cleanup 取消;
+## 依赖数组与清理怎样配合？
 
-```jsx
-useEffect(() => {
-  const controller = new AbortController();
-  fetchData(id, { signal: controller.signal }).then(setData).catch(() => {});
-  return () => controller.abort();
-}, [id]);
-```
-
-## setup 与 cleanup 如何配对？
+- 是什么: 依赖数组列出 Effect 读取的 props、state 等响应式值;
+- 清理顺序: 有变化先清旧再建新，卸载时清最后一次;
+- 空依赖: 省略则每次提交重跑，空数组只挂载后跑一次;
+- 闭包: 函数记住创建时的变量，漏写依赖会读到旧值;
+- 竞态: 旧请求可能后到，清理时取消或标记失效;
+- 严格模式（StrictMode）: 开发期清理再重建，先查清理是否到位;
 
 ```mermaid
 flowchart LR
-  M["首次提交"] --> S1["执行 setup(v1)"]
-  S1 -->|"依赖变为 v2"| C1["执行 cleanup(v1)"]
-  C1 --> S2["执行 setup(v2)"]
-  S2 -->|"组件卸载"| C2["执行 cleanup(v2)"]
+  M["首次提交"] --> S1["setup(v1)"]
+  S1 -->|"依赖变为 v2"| C1["cleanup(v1)"]
+  C1 --> S2["setup(v2)"]
+  S2 -->|"组件卸载"| C2["cleanup(v2)"]
 ```
 
-- 配对规则: 每次 setup 后，依赖变化或卸载时调对应 cleanup;
-- 首次挂载: 提交后运行初始闭包的 setup;
-- 依赖更新: 先跑旧 cleanup 再跑新 setup;
-- 卸载: 执行最后 setup 的 cleanup 释放资源;
-- 闭包: setup 与 cleanup 捕获同一轮渲染值，无需读新 props;
-- StrictMode: 开发期额外 `setup→cleanup→setup`，暴露泄漏;
+读图要点: 每次 setup 都有一次 cleanup，依赖变化先清后建;
 
-## 何时不该用 Effect？
+## 什么时候不该用 useEffect？
 
-- 派生与初始化: 渲染期算派生值，初始 state 传函数，不用 Effect;
-- 用户交互: 点击、提交表单等动作直接写在事件处理函数中;
-- 跨组件通知: 子通知父用回调，不要 setState 后再靠 Effect;
-- 链式更新: 多个 state 相互依赖优先合并或改 reducer;
-- 数据获取: 生产优先框架加载器或 React Query，减少竞态;
-- 判断: 只在需外部同步时用 Effect，其余放渲染或事件;
+- 派生状态: 能直接算就在渲染时算，别另存 state;
+- 初始化: 用惰性初始化，传计算函数只在首次渲染求值，不用 Effect;
+- 事件响应: 点击、提交后的动作写在事件处理里;
+- 链式更新: 子通知父用回调，相关 state 合并更新;
+- 数据获取: 优先框架加载或数据请求库，自己用要处理竞态;
