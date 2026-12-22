@@ -46,6 +46,14 @@ anki: true
 - 为什么用: 回调沿用外层 this，省去 bind 或 that;
 - 什么时候用: 只需沿用外层时用；对象方法与构造函数别用;
 
+```js
+function outer() {
+  const arrow = () => this.label;
+  return arrow.call({ label: 'other' }); // call 改不了箭头函数的 this
+}
+outer.call({ label: 'outer' }); // "outer"
+```
+
 ## 箭头函数与普通函数还有什么区别？
 
 | 项 | 普通函数 | 箭头函数 |
@@ -64,3 +72,12 @@ anki: true
 - bind 修复: `obj.f.bind(obj)` 生成固定 this 的函数;
 - 箭头修复: 定义处用箭头函数，或用 `() => obj.f()` 转发;
 - 什么时候用: 方法依赖 this 且会被延后调用时固定;
+
+```js
+'use strict';
+const obj = { label: 'obj', f() { return this.label; } };
+obj.f();           // "obj"
+const fn = obj.f;
+fn();              // TypeError：裸调时 this 为 undefined
+obj.f.bind(obj)(); // "obj"
+```

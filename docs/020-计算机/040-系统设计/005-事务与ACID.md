@@ -28,6 +28,16 @@ anki: true
 - 什么时候用: 多条写必须同成同败时，包成一个事务;
 - 边界: 外部调用、发消息、自增值通常不随回滚撤销;
 
+```sql
+-- 账户 A(id=1) 有 500，账户 B(id=2) 有 300
+BEGIN;
+UPDATE account SET balance = balance - 100 WHERE id = 1;
+UPDATE account SET balance = balance + 100 WHERE id = 2;
+COMMIT;
+```
+
+- 示例结果: 提交后 A=400、B=400；若第二条失败回滚，两者仍为 500 与 300，不留中间态;
+
 ```mermaid
 stateDiagram-v2
     [*] --> 活动

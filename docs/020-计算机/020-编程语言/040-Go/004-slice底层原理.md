@@ -49,6 +49,16 @@ anki: true
 | 状态 | 未初始化，无底层数组 | 已初始化，不等于 nil |
 | JSON 输出 | null | [] |
 
+```go
+func f() {
+    var a []int
+    b := []int{}
+    sa, _ := json.Marshal(a)
+    sb, _ := json.Marshal(b)
+    fmt.Println(string(sa), string(sb)) // null []
+}
+```
+
 ## append 与扩容会怎样影响共享？
 
 - 返回值: append 可能返回新描述符，必须接收;
@@ -56,9 +66,21 @@ anki: true
 - 容量不足: 分配新数组并复制旧元素;
 - 什么时候预留: 已知规模时用 make 预留容量;
 
+```go
+a := []int{1, 2, 3, 4}
+s := a[1:3]      // s=[2 3]，len=2，cap=3，共享底层数组
+s = append(s, 9) // 容量够，写入 a[3]：a=[1 2 3 9]，s=[2 3 9]
+s = append(s, 5) // 超过 cap，分配新数组，a 不变
+```
+
 ## 截取为什么容易互相影响？
 
 - 共享: 截取只新建描述符，不复制元素;
 - 覆写: 容量内 append 可能改到相邻数据;
 - 内存滞留: 小切片仍引用大数组，阻止垃圾回收（GC）;
 - 隔离: 三下标限容，copy 可断开共享;
+
+```go
+a := []int{1, 2, 3, 4}
+s := a[1:3:3] // len=2，cap=2，append 必扩容，不再影响 a
+```

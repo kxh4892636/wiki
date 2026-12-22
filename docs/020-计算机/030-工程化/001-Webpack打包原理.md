@@ -58,3 +58,12 @@ flowchart LR
 - sideEffects: 标记模块有无副作用，可信时才可安全删除;
 - CommonJS: Node 常用模块格式，依赖可运行时决定，难可靠裁剪;
 - 怎么完成: 生产构建标记未用导出，压缩器删死代码;
+
+```js
+// math.js
+export const used = () => 1;
+export const unused = () => 2;
+// index.js
+import { used } from "./math.js";
+console.log(used()); // 输出 1；生产构建会删除未使用的 unused
+```

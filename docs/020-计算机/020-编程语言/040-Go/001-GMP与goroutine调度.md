@@ -57,6 +57,13 @@ flowchart LR
 - 泄漏: goroutine 永久等不到唤醒，内存无法回收;
 - 预防: 明确退出路径，用 context 或关闭 channel 通知结束;
 
+```go
+func leak() {
+    ch := make(chan int)
+    go func() { <-ch }() // 没有发送者，永久阻塞
+} // 函数已返回，goroutine 仍存活，内存无法回收
+```
+
 ## 与进程、线程相比，什么时候用 goroutine？
 
 - 进程: 独立地址空间，隔离最强也最重;

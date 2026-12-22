@@ -54,6 +54,13 @@ anki: true
 - 什么时候用: 短时效服务间鉴权，别放密码等敏感信息;
 - 撤销办法: 访问令牌设短；刷新令牌用于换新访问令牌，可撤销;
 
+```text
+eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiJ9.<签名>
+前两段 Base64URL 解码：{"alg":"HS256"}、{"sub":"42"}
+```
+
+- 读例要点: 头与载荷谁都能解码，只有第三段签名依赖密钥校验，所以别放敏感信息;
+
 ## Session 与 JWT 怎么选？
 
 | 维度 | Session | JWT |

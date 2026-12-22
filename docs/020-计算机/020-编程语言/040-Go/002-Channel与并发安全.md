@@ -34,12 +34,26 @@ anki: true
 - happens-before: 发送方的写入对接收方可见;
 - 边界: 传指针后继续改原对象，照样数据竞争;
 
+```go
+p := &User{Name: "a"}
+ch <- p      // 只传指针
+p.Name = "b" // 接收方同时读写同一对象，仍是数据竞争
+```
+
 ## channel 由谁关闭，关闭后怎样？
 
 - 规则: 发送方关闭；重复关闭或关后发送会 panic;
 - 之后: 缓冲值仍可读完，随后返回零值与 ok=false;
 - nil channel: 收发永久阻塞，关闭会 panic;
 - 何时关闭: 发送方用它广播结束，并非每个都要关闭;
+
+```go
+ch := make(chan int, 1)
+ch <- 1
+close(ch)
+v, ok := <-ch // v=1, ok=true
+v, ok = <-ch  // v=0, ok=false
+```
 
 ## map 是线程安全的吗？怎么保护？
 

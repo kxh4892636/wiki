@@ -33,6 +33,20 @@ anki: true
 - Vue: 响应式代理追踪依赖；解构对象或丢引用会失联;
 - 怎么选: Vue 常变小块更省心，React 擅长显式调度;
 
+```tsx
+// React：假设 count = 0，state 是本次渲染的快照
+setCount(count + 1);
+console.log(count); // 输出 0，下一轮渲染才是 1
+```
+
+```ts
+// Vue：假设 count = 0，ref 的 .value 读写代理到真实值
+count.value++;
+console.log(count.value); // 输出 1
+```
+
+示例结果: React 立刻读到旧快照，靠下一轮渲染更新；Vue 改完立刻读到新值，DOM 更新仍会异步批量执行;
+
 ## 逻辑复用：Hook 与组合式函数有何区别？
 
 - 是什么: 都把有状态逻辑抽出复用，通常以 use 开头;

@@ -27,6 +27,15 @@ anki: true
 - 为什么用它: 能复用 HTTP 缓存与工具，跨语言易调试;
 - 什么时候用: 对外开放的增删改查接口优先 REST;
 
+| 操作 | 方法与 URL |
+| --- | --- |
+| 查订单 | GET /orders/42 |
+| 建订单 | POST /orders |
+| 改订单 | PATCH /orders/42 |
+| 删订单 | DELETE /orders/42 |
+
+- 对照要点: 路径只用名词，动作交给 HTTP 方法；POST /getOrder 这类写法不是资源风格;
+
 ## RPC 是什么，如何调用远程服务？
 
 ```mermaid

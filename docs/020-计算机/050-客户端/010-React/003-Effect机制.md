@@ -57,6 +57,15 @@ flowchart LR
 
 读图要点: 每次 setup 都有一次 cleanup，依赖变化先清后建;
 
+```tsx
+useEffect(() => {
+  const id = setInterval(() => console.log(count), 1000);
+  return () => clearInterval(id);
+}, []); // 漏写 count：闭包始终读到挂载时的值
+```
+
+示例结果: `count` 从 0 变成 1 后日志仍反复打印 0；把 `count` 加入依赖数组后，依赖变化会先清掉旧定时器，再用新值重建;
+
 ## 什么时候不该用 useEffect？
 
 - 派生状态: 能直接算就在渲染时算，别另存 state;

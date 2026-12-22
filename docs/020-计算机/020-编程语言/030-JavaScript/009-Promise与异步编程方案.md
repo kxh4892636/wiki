@@ -39,6 +39,14 @@ stateDiagram-v2
 - Promise.allSettled: 等全部落定，收集每项成败;
 - Promise.race: 第一个落定者决定成败，适合超时竞争;
 - Promise.any: 第一个成功者决定结果，只需一个成功时用;
+- 示例: 三个同时启动的任务分别在 10ms 失败、20ms 成功 2、30ms 成功 3;
+
+| 方法 | 落定结果 |
+| --- | --- |
+| all | 10ms 拒绝失败原因 |
+| allSettled | 30ms 返回三项状态 |
+| race | 10ms 拒绝（最先落定） |
+| any | 20ms 成功 2（首个成功） |
 
 ## 异步编程方案为什么会演进？
 
@@ -63,3 +71,17 @@ stateDiagram-v2
 - 思路: 限流器限制同时运行数，结算一个再补一个;
 - 容错: 失败也要释放名额，否则队列会卡住;
 - 验证: 用模拟任务测峰值并发，覆盖失败与超时;
+
+```js
+async function runLimited(tasks, limit) {
+  let next = 0;
+  const workers = Array.from({ length: limit }, async () => {
+    while (next < tasks.length) {
+      const task = tasks[next++];
+      try { await task(); } catch {} // 失败也要继续取下一个，名额才会释放
+    }
+  });
+  await Promise.all(workers);
+}
+// tasks 为返回 Promise 的函数数组；limit=2 时峰值并发不超过 2
+```

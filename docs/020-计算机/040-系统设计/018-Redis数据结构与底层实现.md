@@ -51,6 +51,14 @@ anki: true
 - 为什么都要: 单用哈希难排序，单用跳表难按成员快查;
 - 什么时候用: 排行榜和延迟队列用 ZSet，只去重则用 Set;
 
+```text
+ZADD rank 90 alice 85 bob
+ZSCORE rank bob               → "85"（哈希表按成员直查分数）
+ZREVRANGE rank 0 1 WITHSCORES → alice 90, bob 85（跳表按分数倒序取范围）
+```
+
+- 读例要点: 按成员查分数走哈希表，按分数取排名或范围走跳表;
+
 ## 跳表是什么，取舍在哪里？
 
 ```text

@@ -59,6 +59,17 @@ TCP 握手 → 请求 1 → 响应 1 → 请求 2 → 响应 2 → ... → 关�
 
 读图要点: 空行分开首部和主体。Content-Length 或分块标记告诉接收方报文何时结束;
 
+```text
+POST /api/items HTTP/1.1
+Host: example.com
+Content-Type: application/json
+Content-Length: 12
+
+{"id":12345}
+```
+
+- 读图要点: 起始行、首部、空行、正文依次排列，Content-Length: 12 对应正文 12 字节;
+
 - 起始行: 请求行写方法、目标和版本；状态行写版本和状态码;
 - 首部: 若干“名字: 值”字段，描述请求条件、正文格式、缓存和连接;
 - 空行与主体: 空行后是正文；GET 常无正文，204 和 304 也没有;
