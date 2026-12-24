@@ -1,0 +1,10 @@
+{
+  "label": "050-数据存储",
+  "position": 50,
+  "link": {
+    "type": "generated-index",
+    "slug": "/知识/数据存储/",
+    "title": "050-数据存储",
+    "description": "了解数据库如何保存和查询数据，以及使用 Redis 等缓存时如何兼顾访问速度与数据一致性。"
+  }
+}

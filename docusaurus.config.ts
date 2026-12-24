@@ -1,8 +1,26 @@
 import type * as Preset from "@docusaurus/preset-classic";
-import type { Config } from "@docusaurus/types";
+import type { Config, ParseFrontMatter } from "@docusaurus/types";
 import { themes as prismThemes } from "prism-react-renderer";
 import rehypeKatex from "rehype-katex";
 import remarkMath from "remark-math";
+
+// 新分组只改变导航，文档和 UUID 短链仍共用原来的知识笔记地址。
+const parseFrontMatter: ParseFrontMatter = async (params) => {
+  const result = await params.defaultParseFrontMatter(params);
+  const { id, slug } = result.frontMatter;
+  const domain = params.filePath
+    .replaceAll("\\", "/")
+    .match(/(?:^|\/)docs\/020-知识\/\d{3}-[^/]+\/\d{3}-([^/]+)\/[^/]+\.md$/)?.[1];
+  if (
+    domain &&
+    slug === undefined &&
+    typeof id === "string" &&
+    /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(id)
+  ) {
+    result.frontMatter["slug"] = `/知识/${domain}/${id}`;
+  }
+  return result;
+};
 
 const config: Config = {
   title: "KXH-WIKI",
@@ -19,6 +37,7 @@ const config: Config = {
 
   markdown: {
     mermaid: true,
+    parseFrontMatter,
     hooks: {
       onBrokenMarkdownLinks: "warn",
     },

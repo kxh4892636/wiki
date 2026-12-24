@@ -1,0 +1,10 @@
+{
+  "label": "040-Web前端",
+  "position": 40,
+  "link": {
+    "type": "generated-index",
+    "slug": "/知识/Web前端/",
+    "title": "040-Web前端",
+    "description": "从网页结构和样式、浏览器渲染到前端框架，了解页面如何显示内容并响应用户操作。"
+  }
+}
