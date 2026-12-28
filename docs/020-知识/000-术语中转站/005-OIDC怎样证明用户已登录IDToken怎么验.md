@@ -1,6 +1,7 @@
 ---
 id: be4edf98-6875-484c-a882-a736aed7d5e0
 anki: true
+slug: /知识/应用安全/be4edf98-6875-484c-a882-a736aed7d5e0
 ---
 
 # OIDC 怎样证明用户已登录，ID Token 该怎么验？
@@ -11,6 +12,7 @@ anki: true
 - ID Token 与 Access Token 怎么区分？
 - 授权与认证在设计中如何分开？
 - 为什么拿到 Access Token 不等于完成用户登录？
+- UserInfo 和 introspection 是一回事吗？
 
 ## 知识点清单
 
@@ -102,3 +104,10 @@ Access Token 声明: aud=orders-api，拿它当 web-app 登录凭据 → 用途�
 - 边界: 资料不必全塞进令牌，减少敏感声明暴露在客户端和日志.
 
 有效期与 UserInfo 见 [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)；刷新令牌要求见 [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html)（2025-01）。
+
+## UserInfo 和 introspection 是一回事吗？
+
+- UserInfo: 用访问令牌按范围获取用户资料，返回用户声明;
+- introspection: 资源服务向授权服务器查询令牌是否有效及范围、受众、过期时间;
+- 区别: 前者取用户资料，后者校验令牌状态，不能互相替代;
+- 边界: UserInfo 返回正常不等于令牌经过 introspection，也不等于令牌是 JWT.

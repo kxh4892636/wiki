@@ -1,6 +1,7 @@
 ---
 id: 360f317f-cf92-41f6-861b-688d3ffdf332
 anki: true
+slug: /知识/应用安全/360f317f-cf92-41f6-861b-688d3ffdf332
 ---
 
 # 认证和授权差在哪，RBAC 怎么落到每次请求？
@@ -11,6 +12,7 @@ anki: true
 - RBAC 里用户、角色、权限是什么关系？
 - 前端做路由、菜单和按钮权限，为什么不能代替后端鉴权？
 - 用户有角色就能访问对应对象吗？
+- OAuth scope 和 RBAC 是什么关系？
 
 ## 知识点清单
 
@@ -53,6 +55,12 @@ flowchart TB
 - 选择: 对象级与关系判断可用 ABAC 或 ReBAC，别堆出新角色.
 
 依据见 [OWASP 授权速查表](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)（2026-12-23 查阅）。
+
+## OAuth scope、RBAC 与对象级授权怎么分工？
+
+- scope: 委托授权时申请的权限范围，描述客户端代表用户能访问什么;
+- RBAC: 资源服务内部按角色分配的功能权限，判断主体能否调用某接口;
+- 对象级授权: 判断资源是否属于本人、同租户或已授权共享范围；scope 不等于 RBAC.
 
 ## 为什么前端权限不能代替服务端鉴权？
 

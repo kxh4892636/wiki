@@ -1,6 +1,7 @@
 ---
 id: 49a5a59f-f01e-4fbe-ae14-ab7cee710bae
 anki: true
+slug: /知识/应用安全/49a5a59f-f01e-4fbe-ae14-ab7cee710bae
 ---
 
 # OAuth 2.0 如何在不交出密码的前提下授权第三方访问？
@@ -65,6 +66,7 @@ sequenceDiagram
 - 生成: 客户端每次生成随机校验值，只把其摘要发到授权请求;
 - 证明: 换令牌时提交原校验值，服务器核对与先前摘要匹配;
 - 效果: 截到授权码也缺原值，难换令牌；挑战用单向摘要而非明文.
+- 方法: S256 用 SHA-256 生成 challenge，授权请求只带 challenge，换令牌时出示 verifier.
 
 依据见 [RFC 7636 / PKCE](https://www.rfc-editor.org/rfc/rfc7636.html)（2015-09）与 [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html)（2025-01）。
 
