@@ -63,10 +63,9 @@ sequenceDiagram
 
 ## PKCE 解决什么问题？
 
-- 生成: 客户端每次生成随机校验值，只把其摘要发到授权请求;
-- 证明: 换令牌时提交原校验值，服务器核对与先前摘要匹配;
-- 效果: 截到授权码也缺原值，难换令牌；挑战用单向摘要而非明文.
-- 方法: S256 用 SHA-256 生成 challenge，授权请求只带 challenge，换令牌时出示 verifier.
+- `verifier`（`code_verifier`）是客户端每次授权时随机生成并保密的原值。
+- S256 的挑战值 `code_challenge` 是原值的 SHA-256 摘要经无填充 Base64URL 编码的结果。
+- 授权时只传挑战值，换令牌时提交授权码与原值。服务器重算挑战值，不匹配就拒绝。
 
 依据见 [RFC 7636 / PKCE](https://www.rfc-editor.org/rfc/rfc7636.html)（2015-09）与 [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html)（2025-01）。
 
@@ -95,7 +94,8 @@ sequenceDiagram
 
 ## 回调地址和 state 要注意什么？
 
-- 回调: 授权服务器必须精确匹配预登记的重定向 URI;
+- 回调地址 `redirect_uri` 是客户端接收授权结果的网址。授权成功后，浏览器带授权码跳回这里。
+- Web 回调地址须与登记值精确匹配。若发过 `state`，客户端须与会话中保存的值核对，缺失或不符就拒绝。
 - 开放重定向: 授权端点不得任意跳转，否则可能泄漏授权码或令牌;
 - 绑定: state 或 PKCE 把请求与用户代理绑定，防 CSRF 与授权码注入.
 
