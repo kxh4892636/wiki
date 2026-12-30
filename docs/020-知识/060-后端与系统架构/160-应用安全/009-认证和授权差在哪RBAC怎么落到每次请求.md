@@ -107,12 +107,3 @@ Alice 角色: order:read
 - 换入口: 低权限用户直接调管理接口能成功，是功能级缺失;
 - 看日志: 记录谁在何时对哪个对象做了什么，便于发现和追责.
 
-## 后门程序为什么能绕过正常认证？
-
-- 定义: 软件中隐藏或未记录的入口，可绕过正常认证和访问控制执行功能;
-- 风险: 隐蔽且可长期驻留，改密码或补单个权限未必能清除;
-- 防御: 用可信来源与完整性校验管供应链，配最小权限、审计和异常监测.
-
-定义与风险见 [CWE-912 隐藏功能](https://cwe.mitre.org/data/definitions/912.html) 与 [CISA NICCS 术语表](https://niccs.cisa.gov/resources/glossary)（2026-12-23 查阅）。
-
-对象级检查依据见 [OWASP 授权速查表](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)（2026-12-23 查阅）。

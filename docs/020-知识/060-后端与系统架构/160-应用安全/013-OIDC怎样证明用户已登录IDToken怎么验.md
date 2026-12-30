@@ -10,7 +10,6 @@ slug: /知识/应用安全/be4edf98-6875-484c-a882-a736aed7d5e0
 
 - OIDC 怎样在授权之上表达用户身份？
 - ID Token 与 Access Token 怎么区分？
-- 授权与认证在设计中如何分开？
 - 为什么拿到 Access Token 不等于完成用户登录？
 - UserInfo 和 introspection 是一回事吗？
 
@@ -76,14 +75,6 @@ ID Token 声明: aud=web-app
 mobile-app 收到同一令牌: 受众不含自己 → 拒绝登录
 Access Token 声明: aud=orders-api，拿它当 web-app 登录凭据 → 用途不符
 ```
-
-## 授权与认证在设计中如何分开？
-
-- 认证: OIDC 回答谁已登录并签发身份声明;
-- 授权: OAuth scope 与资源服务器策略决定能做什么;
-- 边界: scope 只是范围，资源服务器仍要做对象级业务授权.
-
-认证与授权区别见 [NIST SP 800-63C-4](https://pages.nist.gov/800-63-4/sp800-63c.html)（2025-08）与 [OWASP 授权速查表](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)。
 
 ## nonce、state 与 PKCE 各管什么？
 
