@@ -43,7 +43,9 @@ sequenceDiagram
 
 - 读图：写请求同时带 Cookie 与令牌，服务端核对后才执行。
 - 有状态服务把随机令牌绑定会话，写请求由服务端校验
-- 无状态 API 用双提交，把随机值与签名 Cookie 绑定
+- 无状态 API 用双提交（Double Submit Cookie），服务端不存会话状态
+  - 双提交: 额外把同一令牌放进请求头或请求体，服务端比对两值
+  - 收益: 跨站攻击者读不到 Cookie、加不了自定义头，造不出匹配请求；服务端不存令牌
 
 OWASP 对同步令牌、双提交与 API 场景的取舍见 [CSRF 防护指南](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)。
 
